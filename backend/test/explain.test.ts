@@ -92,3 +92,10 @@ test('invalid requests and model failures fail with a code', async () => {
   const broken: LLMClient = { completeJson: async () => { throw new Error('boom'); } };
   await assert.rejects(new ExplainService({ llm: broken, fetcher: fetcher() }).explainOnce(req()), (e: ExplainError) => e.code === 'model-error');
 });
+
+test('question and status names are matched without regard to case', async () => {
+  const shouty = full('keep your selfie for 30 days');
+  shouty.findings = shouty.findings.map((f) => ({ ...f, question: f.question[0].toUpperCase() + f.question.slice(1), status: 'Stated' }));
+  const ex = await new ExplainService({ llm: llmReturning(shouty), fetcher: fetcher() }).explainOnce(req(['https://x.test/p']));
+  assert.ok(ex.findings.every((f) => f.status === 'stated'));
+});

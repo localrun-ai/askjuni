@@ -1,0 +1,8 @@
+{
+  "notice": {
+    "text": "To verify your identity we will ask you for a photo of your government ID and a selfie. Our verification provider compares the two photos to check that the ID belongs to you. The provider keeps your selfie for 30 days. By continuing you agree to this and to our Privacy Policy.",
+    "choices": ["Continue", "Cancel"],
+    "policyLinks": []
+  },
+  "language": "en"
+}

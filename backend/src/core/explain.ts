@@ -154,7 +154,7 @@ function assemble(raw: unknown, req: ExplainRequest, docs: SourceDocument[], unr
 
   const findings: Finding[] = [];
   for (const q of QUESTIONS) {
-    const f = rawFindings.find((x) => x && typeof x === 'object' && (x as Record<string, unknown>).question === q) as
+    const f = rawFindings.find((x) => x && typeof x === 'object' && String((x as Record<string, unknown>).question).trim().toLowerCase() === q) as
       | Record<string, unknown>
       | undefined;
     if (!f) {
@@ -162,11 +162,12 @@ function assemble(raw: unknown, req: ExplainRequest, docs: SourceDocument[], unr
       open.push(`The documents we read do not address: ${q}.`);
       continue;
     }
-    let status = STATUSES.includes(f.status as FindingStatus) ? (f.status as FindingStatus) : 'unclear';
+    const wanted = String(f.status).trim().toLowerCase() as FindingStatus;
+    let status = STATUSES.includes(wanted) ? wanted : 'unclear';
     const cites = (Array.isArray(f.citations) ? f.citations : [])
       .filter((c): c is { documentId: string; quote: string } => !!c && typeof c.documentId === 'string' && typeof c.quote === 'string')
       .filter((c) => citationHolds(c, byId));
-    if (status !== 'not-addressed' && cites.length === 0) {
+    if (status === 'stated' && cites.length === 0) {
       status = 'unclear';
       open.push(`We could not verify a quote for: ${q}.`);
     }
