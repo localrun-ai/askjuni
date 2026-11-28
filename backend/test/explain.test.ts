@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { MemoryStore } from '../src/adapters/memory-store.ts';
+import { ExplainError, ExplainService } from '../src/core/explain.ts';
+import type { LLMClient, PolicyFetcher } from '../src/core/ports.ts';
+import type { ExplainEvent, ExplainRequest } from '../src/core/types.ts';
+import { CLEAN_RESULT } from '../src/core/wording.ts';
+
+const POLICY = 'We keep your selfie for 30 days. Our verification provider compares it with your ID photo.';
+const req = (links: string[] = []): ExplainRequest => ({
+  notice: { text: 'We check your ID and a selfie.', choices: ['Accept', 'Decline'], policyLinks: links },
+  language: 'en',
+});
+
+const full = (quote: string, docId = 'policy-1') => ({
+  summary: 'The provider compares your selfie with your ID.',
+  findings: ['collected', 'use', 'shared', 'retention', 'choices'].map((q) => ({
+    question: q,
+    status: 'stated',
+    answer: 'ok',
+    citations: [{ documentId: docId, quote }],
+  })),
+  openQuestions: [],
+});
+
+const llmReturning = (value: unknown, calls = { n: 0 }): LLMClient => ({
+  async completeJson() {
+    calls.n++;
+    return value;
+  },
+});
+const fetcher = (ok = true): PolicyFetcher => ({
+  async fetch(url) {
+    return ok ? { ok: true, text: POLICY, finalUrl: url } : { ok: false, reason: 'HTTP 404' };
+  },
+});
+async function collect(it: AsyncIterable<ExplainEvent>) {
+  const out: ExplainEvent[] = [];
+  for await (const e of it) out.push(e);
+  return out;
+}
+
+test('verified quotes stay and a clean result uses the fixed phrase', async () => {
+  const s = new ExplainService({ llm: llmReturning(full('keep your selfie for 30 days')), fetcher: fetcher() });
+  const ex = await s.explainOnce(req(['https://x.test/policy']));
+  assert.equal(ex.scope, 'notice-and-policies');
+  assert.ok(ex.findings.every((f) => f.status === 'stated' && f.citations.length === 1));
+  assert.ok(ex.summary.endsWith(CLEAN_RESULT));
+  assert.deepEqual(ex.openQuestions, []);
+});
+
+test('a quote that is not in the document is dropped and the finding becomes unclear', async () => {
+  const s = new ExplainService({ llm: llmReturning(full('we delete everything after one day')), fetcher: fetcher() });
+  const ex = await s.explainOnce(req(['https://x.test/policy']));
+  assert.ok(ex.findings.every((f) => f.status === 'unclear' && f.citations.length === 0));
+  assert.ok(ex.openQuestions.length >= 5);
+  assert.ok(!ex.summary.includes(CLEAN_RESULT));
+});
+
+test('reassuring model wording is replaced', async () => {
+  const bad = { ...full('keep your selfie for 30 days'), summary: 'This is safe to accept.' };
+  const ex = await new ExplainService({ llm: llmReturning(bad), fetcher: fetcher() }).explainOnce(req(['https://x.test/p']));
+  assert.ok(!/safe/i.test(ex.summary.replace(CLEAN_RESULT, '')));
+});
+
+test('missing questions become open questions, and unread links are reported', async () => {
+  const ex = await new ExplainService({ llm: llmReturning({ summary: 'x', findings: [], openQuestions: [] }), fetcher: fetcher(false) }).explainOnce(
+    req(['https://x.test/gone']),
+  );
+  assert.equal(ex.scope, 'notice-only');
+  assert.equal(ex.unreadLinks[0].reason, 'HTTP 404');
+  assert.ok(ex.findings.every((f) => f.status === 'not-addressed'));
+});
+
+test('events: provisional comes before completed when links exist', async () => {
+  const types = (await collect(new ExplainService({ llm: llmReturning(full('keep your selfie')), fetcher: fetcher() }).explain(req(['https://x.test/p'])))).map((e) => e.type);
+  assert.deepEqual(types, ['started', 'provisional', 'policy', 'completed']);
+});
+
+test('the cache answers a repeat request without calling the model again', async () => {
+  const calls = { n: 0 };
+  const s = new ExplainService({ llm: llmReturning(full('keep your selfie'), calls), fetcher: fetcher(), store: new MemoryStore() });
+  await s.explainOnce(req(['https://x.test/p']));
+  await s.explainOnce(req(['https://x.test/p']));
+  assert.equal(calls.n, 1);
+});
+
+test('invalid requests and model failures fail with a code', async () => {
+  const s = new ExplainService({ llm: llmReturning({}), fetcher: fetcher() });
+  await assert.rejects(s.explainOnce({ notice: { text: ' ', choices: [], policyLinks: [] }, language: 'en' }), (e: ExplainError) => e.code === 'invalid-request');
+  await assert.rejects(s.explainOnce(req(['ftp://x.test/p'])), (e: ExplainError) => e.code === 'invalid-request');
+  const broken: LLMClient = { completeJson: async () => { throw new Error('boom'); } };
+  await assert.rejects(new ExplainService({ llm: broken, fetcher: fetcher() }).explainOnce(req()), (e: ExplainError) => e.code === 'model-error');
+});

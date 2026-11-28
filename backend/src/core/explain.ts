@@ -1,0 +1,198 @@
+import { createHash } from 'node:crypto';
+import { citationHolds } from './citations.ts';
+import { ANALYSIS_VERSION, SYSTEM_PROMPT, buildUserPrompt } from './prompt.ts';
+import type { Clock, LLMClient, PolicyFetcher, ReportStore } from './ports.ts';
+import {
+  QUESTIONS,
+  type ErrorCode,
+  type ExplainEvent,
+  type ExplainRequest,
+  type Explanation,
+  type Finding,
+  type FindingStatus,
+  type SourceDocument,
+} from './types.ts';
+import { BANNED_REASSURANCE, CLEAN_RESULT, scopeLabel } from './wording.ts';
+
+const MAX_LINKS = 5;
+const MAX_NOTICE_CHARS = 8_000;
+
+export class ExplainError extends Error {
+  constructor(
+    readonly code: ErrorCode,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export interface ExplainDeps {
+  llm: LLMClient;
+  fetcher: PolicyFetcher;
+  store?: ReportStore;
+  clock?: Clock;
+}
+
+const STATUSES: FindingStatus[] = ['stated', 'unclear', 'not-addressed'];
+
+/**
+ * The use case. Transports (CLI, REST, MCP, A2A, WebSocket, the extension) call explain() or explainOnce()
+ * and map the events to their own format. No transport detail belongs in this file.
+ */
+export class ExplainService {
+  constructor(private readonly deps: ExplainDeps) {}
+
+  async explainOnce(req: ExplainRequest, signal?: AbortSignal): Promise<Explanation> {
+    for await (const event of this.explain(req, signal)) {
+      if (event.type === 'completed') return event.explanation;
+      if (event.type === 'failed') throw new ExplainError(event.code, event.message);
+    }
+    throw new ExplainError('internal', 'The explanation ended without a result.');
+  }
+
+  async *explain(req: ExplainRequest, signal?: AbortSignal): AsyncGenerator<ExplainEvent> {
+    const invalid = validate(req);
+    if (invalid) {
+      yield { type: 'failed', code: 'invalid-request', message: invalid };
+      return;
+    }
+    yield { type: 'started' };
+
+    const now = (this.deps.clock?.now() ?? new Date()).toISOString();
+    const notice: SourceDocument = {
+      id: 'notice',
+      url: req.notice.pageUrl ?? 'notice',
+      kind: 'notice',
+      text: req.notice.text.slice(0, MAX_NOTICE_CHARS),
+      fetchedAt: now,
+    };
+
+    const cacheKey = this.deps.store ? cacheKeyFor(req) : undefined;
+    if (cacheKey) {
+      const hit = await this.deps.store!.get(cacheKey);
+      if (hit) {
+        yield { type: 'completed', explanation: JSON.parse(hit) as Explanation };
+        return;
+      }
+    }
+
+    const links = [...new Set(req.notice.policyLinks)].slice(0, MAX_LINKS);
+    if (links.length > 0) {
+      yield { type: 'provisional', explanation: provisional(req, [notice], []) };
+    }
+
+    const docs: SourceDocument[] = [notice];
+    const unread: Explanation['unreadLinks'] = [];
+    for (const url of links) {
+      if (signal?.aborted) {
+        yield { type: 'failed', code: 'cancelled', message: 'Cancelled.' };
+        return;
+      }
+      const res = await this.deps.fetcher.fetch(url, signal);
+      if (res.ok) {
+        docs.push({ id: `policy-${docs.length}`, url: res.finalUrl, kind: 'policy', text: res.text, fetchedAt: now });
+        yield { type: 'policy', url, ok: true };
+      } else {
+        unread.push({ url, reason: res.reason });
+        yield { type: 'policy', url, ok: false, reason: res.reason };
+      }
+    }
+
+    let raw: unknown;
+    try {
+      raw = await this.deps.llm.completeJson({
+        system: SYSTEM_PROMPT,
+        user: buildUserPrompt(req.language, req.notice.choices, docs),
+        signal,
+      });
+    } catch (e) {
+      if (signal?.aborted) yield { type: 'failed', code: 'cancelled', message: 'Cancelled.' };
+      else yield { type: 'failed', code: 'model-error', message: e instanceof Error ? e.message : String(e) };
+      return;
+    }
+
+    const explanation = assemble(raw, req, docs, unread);
+    if (cacheKey) await this.deps.store!.put(cacheKey, JSON.stringify(explanation));
+    yield { type: 'completed', explanation };
+  }
+}
+
+function validate(req: ExplainRequest): string | undefined {
+  if (!req || typeof req !== 'object' || !req.notice) return 'A notice is required.';
+  if (typeof req.notice.text !== 'string' || !req.notice.text.trim()) return 'The notice text is empty.';
+  if (!Array.isArray(req.notice.choices) || !Array.isArray(req.notice.policyLinks)) return 'Choices and policy links must be lists.';
+  if (typeof req.language !== 'string' || !req.language) return 'A language is required.';
+  for (const link of req.notice.policyLinks) {
+    try {
+      const u = new URL(link);
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') return `Unsupported link: ${link}`;
+    } catch {
+      return `Invalid link: ${link}`;
+    }
+  }
+  return undefined;
+}
+
+/** Immediate, model-free result: the visible choices, labelled as coming from the notice only. */
+function provisional(req: ExplainRequest, docs: SourceDocument[], unread: Explanation['unreadLinks']): Explanation {
+  return {
+    summary: `${scopeLabel('notice-only')}. The page offers: ${req.notice.choices.join('; ') || 'no labelled choices'}.`,
+    findings: [],
+    openQuestions: [],
+    sources: docs.map(({ id, url, kind }) => ({ id, url, kind })),
+    unreadLinks: unread,
+    scope: 'notice-only',
+    language: req.language,
+  };
+}
+
+function assemble(raw: unknown, req: ExplainRequest, docs: SourceDocument[], unread: Explanation['unreadLinks']): Explanation {
+  const byId = new Map(docs.map((d) => [d.id, d]));
+  const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const rawFindings = Array.isArray(obj.findings) ? obj.findings : [];
+  const open: string[] = Array.isArray(obj.openQuestions) ? obj.openQuestions.filter((q): q is string => typeof q === 'string') : [];
+
+  const findings: Finding[] = [];
+  for (const q of QUESTIONS) {
+    const f = rawFindings.find((x) => x && typeof x === 'object' && (x as Record<string, unknown>).question === q) as
+      | Record<string, unknown>
+      | undefined;
+    if (!f) {
+      findings.push({ question: q, status: 'not-addressed', answer: '', citations: [] });
+      open.push(`The documents we read do not address: ${q}.`);
+      continue;
+    }
+    let status = STATUSES.includes(f.status as FindingStatus) ? (f.status as FindingStatus) : 'unclear';
+    const cites = (Array.isArray(f.citations) ? f.citations : [])
+      .filter((c): c is { documentId: string; quote: string } => !!c && typeof c.documentId === 'string' && typeof c.quote === 'string')
+      .filter((c) => citationHolds(c, byId));
+    if (status !== 'not-addressed' && cites.length === 0) {
+      status = 'unclear';
+      open.push(`We could not verify a quote for: ${q}.`);
+    }
+    findings.push({ question: q, status, answer: typeof f.answer === 'string' ? f.answer : '', citations: cites });
+  }
+
+  const gaps = findings.some((f) => f.status !== 'stated') || open.length > 0;
+  let summary = typeof obj.summary === 'string' ? obj.summary.trim() : '';
+  if (!summary || BANNED_REASSURANCE.test(summary)) {
+    summary = `${scopeLabel(docs.length > 1 ? 'notice-and-policies' : 'notice-only')}. Read the findings and the open questions below.`;
+  }
+  if (!gaps) summary = `${summary} ${CLEAN_RESULT}`;
+
+  return {
+    summary,
+    findings,
+    openQuestions: [...new Set(open)],
+    sources: docs.map(({ id, url, kind }) => ({ id, url, kind })),
+    unreadLinks: unread,
+    scope: docs.length > 1 ? 'notice-and-policies' : 'notice-only',
+    language: req.language,
+  };
+}
+
+function cacheKeyFor(req: ExplainRequest): string {
+  const h = createHash('sha256');
+  h.update(JSON.stringify([ANALYSIS_VERSION, req.language, req.notice.text, req.notice.choices, [...req.notice.policyLinks].sort()]));
+  return `explain:${h.digest('hex')}`;
+}
