@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { citationHolds } from './citations.ts';
 import { pickPolicyLinks } from './discover.ts';
 import { ANALYSIS_VERSION, SYSTEM_PROMPT, buildUserPrompt } from './prompt.ts';
-import type { Clock, LLMClient, PolicyFetcher, ReportStore } from './ports.ts';
+import type { Clock, LLMClient, PolicyArchive, PolicyFetcher, ReportStore } from './ports.ts';
 import {
   QUESTIONS,
   type ErrorCode,
@@ -33,6 +33,7 @@ export interface ExplainDeps {
   promptChars?: number;
   fetcher: PolicyFetcher;
   store?: ReportStore;
+  archive?: PolicyArchive;
   clock?: Clock;
 }
 
@@ -70,15 +71,6 @@ export class ExplainService {
       fetchedAt: now,
     };
 
-    const cacheKey = this.deps.store ? cacheKeyFor(req) : undefined;
-    if (cacheKey) {
-      const hit = await this.deps.store!.get(cacheKey);
-      if (hit) {
-        yield { type: 'completed', explanation: JSON.parse(hit) as Explanation };
-        return;
-      }
-    }
-
     let links = [...new Set(req.notice.policyLinks)].slice(0, MAX_LINKS);
     const discovered = new Set<string>();
     const unread: Explanation['unreadLinks'] = [];
@@ -104,10 +96,21 @@ export class ExplainService {
       if (res.ok) {
         docs.push({ id: `policy-${docs.length}`, url: res.finalUrl, kind: 'policy', text: res.text, fetchedAt: now });
         if (discovered.has(url)) discovered.add(res.finalUrl);
+        await this.deps.archive?.record({ url, finalUrl: res.finalUrl, text: res.text }).catch(() => undefined);
         yield { type: 'policy', url, ok: true };
       } else {
         unread.push({ url, reason: res.reason });
         yield { type: 'policy', url, ok: false, reason: res.reason };
+      }
+    }
+
+    // The key covers the exact policy text that was read, so a changed policy never returns an old explanation.
+    const cacheKey = this.deps.store ? cacheKeyFor(req, docs) : undefined;
+    if (cacheKey) {
+      const hit = await this.deps.store!.get(cacheKey).catch(() => undefined);
+      if (hit) {
+        yield { type: 'completed', explanation: JSON.parse(hit) as Explanation };
+        return;
       }
     }
 
@@ -124,7 +127,7 @@ export class ExplainService {
     }
 
     const explanation = assemble(raw, req, docs, unread, discovered, excerpted);
-    if (cacheKey) await this.deps.store!.put(cacheKey, JSON.stringify(explanation));
+    if (cacheKey) await this.deps.store!.put(cacheKey, JSON.stringify(explanation)).catch(() => undefined);
     yield { type: 'completed', explanation };
   }
 }
@@ -210,8 +213,12 @@ function assemble(raw: unknown, req: ExplainRequest, docs: SourceDocument[], unr
   };
 }
 
-function cacheKeyFor(req: ExplainRequest): string {
+export function hashText(text: string): string {
+  return createHash('sha256').update(text).digest('hex');
+}
+
+function cacheKeyFor(req: ExplainRequest, docs: SourceDocument[]): string {
   const h = createHash('sha256');
-  h.update(JSON.stringify([ANALYSIS_VERSION, req.language, req.notice.text, req.notice.choices, [...req.notice.policyLinks].sort()]));
+  h.update(JSON.stringify([ANALYSIS_VERSION, req.language, req.notice.text, req.notice.choices, docs.filter((d) => d.kind === 'policy').map((d) => hashText(d.text)).sort()]));
   return `explain:${h.digest('hex')}`;
 }

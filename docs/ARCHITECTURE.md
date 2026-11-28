@@ -29,10 +29,18 @@ extension / CLI / REST / MCP / A2A / WebSocket      transports (src/transports)
 
 `ASKJUNI_LLM_PROVIDER` (`openai`, `claude`, `deepseek`, `mistral`, `openai-compatible`), `ASKJUNI_LLM_MODEL`, `ASKJUNI_LLM_API_KEY`, `ASKJUNI_LLM_ENDPOINT` (openai-compatible only), `ASKJUNI_LLM_MAX_TOKENS`.
 
+## Storage
+
+- **Postgres** (`migrations/`, run with `npm run migrate` in `backend/`) holds public policy text once per distinct content (deduplicated by hash), a timeline of every observation of each policy URL, and the finished reports as JSONB. UTF8 end to end.
+- **Redis** sits in front of Postgres for hot reports. Reads go Redis, then Postgres, refilling Redis. Writes go to Postgres first. If Redis is down or restarted, answers still come from Postgres.
+- The report key covers the notice, the language, the analysis version and the hash of the exact policy text that was read, so a changed policy never returns an old explanation.
+- Choose storage with `ASKJUNI_DATABASE_URL` and `ASKJUNI_REDIS_URL`. With neither set the server keeps results in memory only.
+- Integration tests use a local database named `askjuni_test` and skip when it is not reachable.
+
 ## Planned, in order
 
-1. Real test notices and a check of every claim against the source text.
-2. Postgres and Redis behind `ReportStore`, with versioned policy history.
-3. REST transport, then streaming (server sent events or WebSocket), then MCP, then A2A.
-4. A stronger crawler behind `PolicyFetcher`.
-5. The browser extension and the report page.
+1. More real notices, with every claim checked against the source text (see `docs/TESTING.md`).
+2. Policy monitoring: a jobs table and a scheduled refresh that compares versions.
+3. MCP, then A2A, then WebSocket, as sibling transports.
+4. A stronger crawler behind `PolicyFetcher`, including rendering for pages that need JavaScript.
+5. The report page on the website, and the jurisdiction context.

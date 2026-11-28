@@ -20,6 +20,11 @@ export interface ReportStore {
   put(key: string, value: string): Promise<void>;
 }
 
+/** Keeps a timeline of what each policy URL said, so changes can be compared later. Best effort, never blocks an answer. */
+export interface PolicyArchive {
+  record(input: { url: string; finalUrl: string; text: string }): Promise<{ hash: string }>;
+}
+
 export interface Clock {
   now(): Date;
 }
