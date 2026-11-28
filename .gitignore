@@ -7,3 +7,4 @@ node_modules/
 # Build output
 dist/
 dist-test/
+dist-preview/

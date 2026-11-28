@@ -8,12 +8,13 @@ import {
   type ErrorCode,
   type ExplainEvent,
   type ExplainRequest,
+  type QuestionId,
   type Explanation,
   type Finding,
   type FindingStatus,
   type SourceDocument,
 } from './types.ts';
-import { BANNED_REASSURANCE, CLEAN_RESULT, EXCERPT_NOTE, scopeLabel } from './wording.ts';
+import { BANNED_REASSURANCE, CLEAN_RESULT, EXCERPT_NOTE, QUESTION_PLAIN, scopeLabel } from './wording.ts';
 
 const MAX_LINKS = 5;
 const MAX_NOTICE_CHARS = 8_000;
@@ -38,6 +39,18 @@ export interface ExplainDeps {
 }
 
 const STATUSES: FindingStatus[] = ['stated', 'unclear', 'not-addressed'];
+
+/** Maps whatever the model wrote in "question" to one of the five keys, or undefined. Accepts the key or a plain-word question. */
+export function resolveQuestion(raw: unknown): QuestionId | undefined {
+  const t = String(raw ?? '').trim().toLowerCase();
+  if ((QUESTIONS as readonly string[]).includes(t)) return t as QuestionId;
+  if (/(retain|retention|how long|keep|stor(e|ed)|delete)/.test(t)) return 'retention';
+  if (/(shar|disclos|third|who else|who gets|sell)/.test(t)) return 'shared';
+  if (/(choice|choose|opt|change|control|withdraw|reject|decline)/.test(t)) return 'choices';
+  if (/(collect|take|gather|what data|what information|what they)/.test(t)) return 'collected';
+  if (/(use|purpose|do with|why)/.test(t)) return 'use';
+  return undefined;
+}
 
 /**
  * The use case. Transports (CLI, REST, MCP, A2A, WebSocket, the extension) call explain() or explainOnce()
@@ -126,7 +139,13 @@ export class ExplainService {
       return;
     }
 
-    const explanation = assemble(raw, req, docs, unread, discovered, excerpted);
+    let explanation: Explanation;
+    try {
+      explanation = assemble(raw, req, docs, unread, discovered, excerpted);
+    } catch (e) {
+      yield { type: 'failed', code: e instanceof ExplainError ? e.code : 'internal', message: e instanceof Error ? e.message : 'Could not read the answer.' };
+      return;
+    }
     if (cacheKey) await this.deps.store!.put(cacheKey, JSON.stringify(explanation)).catch(() => undefined);
     yield { type: 'completed', explanation };
   }
@@ -167,14 +186,19 @@ function assemble(raw: unknown, req: ExplainRequest, docs: SourceDocument[], unr
   const rawFindings = Array.isArray(obj.findings) ? obj.findings : [];
   const open: string[] = Array.isArray(obj.openQuestions) ? obj.openQuestions.filter((q): q is string => typeof q === 'string') : [];
 
+  // If not one finding can be matched to a question, the answer was not understood. That is a failure, never "they don't say".
+  if (!rawFindings.some((x) => x && typeof x === 'object' && resolveQuestion((x as Record<string, unknown>).question))) {
+    throw new ExplainError('model-error', 'The reply could not be understood.');
+  }
+
   const findings: Finding[] = [];
   for (const q of QUESTIONS) {
-    const f = rawFindings.find((x) => x && typeof x === 'object' && String((x as Record<string, unknown>).question).trim().toLowerCase() === q) as
+    const f = rawFindings.find((x) => x && typeof x === 'object' && resolveQuestion((x as Record<string, unknown>).question) === q) as
       | Record<string, unknown>
       | undefined;
     if (!f) {
-      findings.push({ question: q, status: 'not-addressed', answer: excerpted.size > 0 ? 'We did not find this in the parts of the documents we read.' : '', citations: [] });
-      open.push(excerpted.size > 0 ? `We did not find this in the parts we read: ${q}.` : `The documents we read do not address: ${q}.`);
+      findings.push({ question: q, status: 'not-addressed', answer: excerpted.size > 0 ? 'We did not find this in the parts we read.' : '', citations: [] });
+      open.push(excerpted.size > 0 ? `We did not find this in the parts we read: ${QUESTION_PLAIN[q]}.` : `They do not say: ${QUESTION_PLAIN[q]}.`);
       continue;
     }
     const wanted = String(f.status).trim().toLowerCase() as FindingStatus;
@@ -184,13 +208,13 @@ function assemble(raw: unknown, req: ExplainRequest, docs: SourceDocument[], unr
       .filter((c) => citationHolds(c, byId));
     if (status === 'stated' && cites.length === 0) {
       status = 'unclear';
-      open.push(`We could not verify a quote for: ${q}.`);
+      open.push(`We could not check this against their words: ${QUESTION_PLAIN[q]}.`);
     }
     let answer = typeof f.answer === 'string' ? f.answer : '';
     if (status === 'not-addressed' && excerpted.size > 0) {
       // The model saw excerpts of long documents, so "absent" can only mean "not found in what it was shown".
-      answer = `We did not find this in the parts of the documents we read. ${answer}`.trim();
-      open.push(`We did not find this in the parts we read: ${q}.`);
+      answer = `We did not find this in the parts we read. ${answer}`.trim();
+      open.push(`We did not find this in the parts we read: ${QUESTION_PLAIN[q]}.`);
     }
     findings.push({ question: q, status, answer, citations: cites });
   }

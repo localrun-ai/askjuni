@@ -1,27 +1,78 @@
 import type { Candidate } from './detect.ts';
-import type { ExplainEvent, Explanation } from '../../backend/src/core/types.ts';
+import { COPY, QUESTION_TITLE } from './copy.ts';
+import type { ExplainEvent, Explanation, Finding } from '../../backend/src/core/types.ts';
 
 // The overlay lives in a shadow root so the page's CSS cannot restyle it and ours cannot leak out.
 
 const RTL = new Set(['ar', 'he', 'fa', 'ur']);
 
+const ICONS: Record<string, string> = {
+  collected: 'M12 3v11m0 0l-4-4m4 4l4-4M4 19h16',
+  use: 'M4 12h15M13 6l6 6-6 6',
+  shared: 'M18 8a3 3 0 100-6 3 3 0 000 6zM6 15a3 3 0 100-6 3 3 0 000 6zM18 22a3 3 0 100-6 3 3 0 000 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
+  retention: 'M12 22a10 10 0 100-20 10 10 0 000 20zM12 6v6l4 2',
+  choices: 'M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6',
+};
+
 const CSS = `
 :host { all: initial; }
-.box { position: fixed; z-index: 2147483647; right: 16px; bottom: 16px; width: min(420px, calc(100vw - 32px)); max-height: 80vh; overflow: auto;
-  background: #fff; color: #111; border: 2px solid #1f3fbf; border-radius: 10px; box-shadow: 0 8px 30px rgba(0,0,0,.3);
-  font: 15px/1.5 system-ui, sans-serif; padding: 14px 16px; box-sizing: border-box; }
-h2 { font-size: 15px; margin: 0 0 8px; display: flex; justify-content: space-between; align-items: center; }
-button { font: inherit; cursor: pointer; }
-.x { border: 0; background: none; font-size: 20px; line-height: 1; }
-.tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border: 1px solid #1f3fbf; color: #1f3fbf; border-radius: 99px; margin-bottom: 8px; }
-.q { font-weight: 700; text-transform: capitalize; }
-.status { font-size: 12px; margin-left: 6px; color: #555; }
-blockquote { margin: 4px 0 8px; padding-left: 10px; border-inline-start: 3px solid #bbb; color: #333; font-size: 13px; }
-ul { padding-inline-start: 20px; margin: 4px 0; }
-.note { font-size: 12px; color: #555; margin-top: 8px; }
-.pick { display: block; width: 100%; text-align: start; margin: 6px 0; padding: 8px; border: 1px solid #1f3fbf; background: #fff; border-radius: 6px; }
-textarea { width: 100%; min-height: 90px; box-sizing: border-box; font: inherit; }
-.go { margin-top: 6px; padding: 6px 12px; border: 0; background: #1f3fbf; color: #fff; border-radius: 6px; }
+* { box-sizing: border-box; }
+.card {
+  --bg: #ffffff; --ink: #14213d; --soft: #4a5775; --line: #dfe5f1; --accent: #2447c8; --accent-ink: #ffffff;
+  --tint: #eef2ff; --amber-bg: #fff6e0; --amber-ink: #7a4a00; --amber-line: #f0c76a;
+  position: fixed; z-index: 2147483647; right: 20px; bottom: 20px; width: min(430px, calc(100vw - 24px)); max-height: min(86vh, 760px);
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--bg); color: var(--ink); border-radius: 18px; border: 1px solid var(--line);
+  box-shadow: 0 18px 50px rgba(20, 33, 61, .28), 0 2px 8px rgba(20, 33, 61, .12);
+  font: 17px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  .card { --bg: #151b2e; --ink: #eef1fa; --soft: #aab4d0; --line: #2a3452; --accent: #8fa8ff; --accent-ink: #0d1430;
+    --tint: #1d2644; --amber-bg: #3a2c0c; --amber-ink: #ffd88a; --amber-line: #7a5a14; }
+}
+header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 10px 20px; }
+.brand { font-weight: 800; font-size: 15px; letter-spacing: .01em; color: var(--accent); }
+.x { width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; color: var(--soft); cursor: pointer; font-size: 26px; line-height: 1; }
+.x:hover { background: var(--tint); }
+.scroll { overflow: auto; padding: 0 20px 18px; }
+  .card:focus { outline: none; }
+.card.inline { position: static; width: 100%; max-height: none; box-shadow: 0 6px 24px rgba(20, 33, 61, .12); }
+.card.inline .x { display: none; }
+.card.inline .scroll { overflow: visible; }
+button:focus-visible, summary:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.short { background: var(--tint); border-radius: 14px; padding: 14px 16px; margin: 0 0 14px; }
+.short b { display: block; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin-bottom: 4px; }
+.short p { margin: 0; font-size: 19px; line-height: 1.4; font-weight: 600; }
+.row { display: grid; grid-template-columns: 44px 1fr; gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); }
+.icon { width: 44px; height: 44px; border-radius: 12px; background: var(--tint); display: grid; place-items: center; color: var(--accent); }
+.icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.row[data-status="unclear"] .icon, .row[data-status="missing"] .icon { background: var(--amber-bg); color: var(--amber-ink); }
+h3 { margin: 2px 0 2px; font-size: 17px; font-weight: 800; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pill { font-size: 12px; font-weight: 700; padding: 1px 9px; border-radius: 99px; background: var(--amber-bg); color: var(--amber-ink); border: 1px solid var(--amber-line); }
+.row p { margin: 0; }
+.missing { color: var(--amber-ink); font-weight: 600; }
+details { margin-top: 6px; }
+summary { cursor: pointer; font-size: 14px; color: var(--accent); font-weight: 600; padding: 4px 0; list-style-position: inside; }
+blockquote { margin: 6px 0; padding: 6px 12px; border-inline-start: 4px solid var(--line); color: var(--soft); font-size: 14.5px; line-height: 1.45; }
+.notsaid { margin: 6px 0 0; padding: 14px 16px; background: var(--amber-bg); border: 1px solid var(--amber-line); border-radius: 14px; color: var(--ink); }
+.notsaid b { color: var(--amber-ink); }
+.notsaid ul { margin: 6px 0 0; padding-inline-start: 22px; }
+.notsaid li { margin: 4px 0; }
+.meta { margin-top: 14px; font-size: 14px; color: var(--soft); }
+.meta a { color: var(--accent); }
+.meta details { margin-top: 8px; }
+.foot { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; color: var(--soft); }
+.options { margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--bg); font-size: 15px; font-weight: 600; }
+.spin { width: 34px; height: 34px; border-radius: 50%; border: 4px solid var(--line); border-top-color: var(--accent); animation: spin 1s linear infinite; margin: 8px 0 14px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; border-top-color: var(--line); border-right-color: var(--accent); } }
+h2 { margin: 0 0 6px; font-size: 22px; line-height: 1.25; }
+.big { margin: 0 0 12px; color: var(--soft); }
+.pick { display: block; width: 100%; text-align: start; margin: 8px 0; padding: 12px 14px; font: inherit; color: var(--ink); background: var(--bg); border: 2px solid var(--line); border-radius: 12px; cursor: pointer; }
+.pick:hover { border-color: var(--accent); }
+textarea { width: 100%; min-height: 110px; font: inherit; color: var(--ink); background: var(--bg); border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.go { margin-top: 10px; padding: 12px 18px; font: inherit; font-weight: 700; color: var(--accent-ink); background: var(--accent); border: 0; border-radius: 12px; cursor: pointer; }
 `;
 
 export interface OverlayHandlers {
@@ -30,86 +81,175 @@ export interface OverlayHandlers {
   onClose(): void;
 }
 
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { class?: string } = {}, ...kids: (Node | string)[]) => {
+type Props = Record<string, unknown> & { class?: string };
+const h = (tag: string, props: Props = {}, ...kids: (Node | string | false | undefined)[]): HTMLElement => {
   const n = document.createElement(tag);
-  Object.assign(n, props);
-  if (props.class) n.className = props.class;
-  kids.forEach((k) => n.append(k));
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') n.className = String(v);
+    else if (k.startsWith('on') && typeof v === 'function') (n as unknown as Record<string, unknown>)[k] = v;
+    else n.setAttribute(k, String(v));
+  }
+  kids.forEach((c) => c && n.append(c));
   return n;
 };
 
+const icon = (key: string): HTMLElement => {
+  const span = h('span', { class: 'icon', 'aria-hidden': 'true' });
+  span.innerHTML = `<svg viewBox="0 0 24 24"><path d="${ICONS[key] ?? ICONS.use}"/></svg>`;
+  return span;
+};
+
+export interface OverlayOptions {
+  /** Render inside this element as part of the page, instead of floating over it (used by the website). */
+  mount?: HTMLElement;
+  /** Open shadow root, for tests and the design preview. The extension uses a closed one. */
+  open?: boolean;
+}
+
 export class Overlay {
   private readonly host = document.createElement('div');
-  private readonly box: HTMLElement;
+  private readonly root: ShadowRoot;
+  private readonly card: HTMLElement;
   private dir: 'ltr' | 'rtl' = 'ltr';
+  private lastChoices: string[] = [];
+  private lastCandidate?: Candidate;
+  private sentText?: string;
 
-  constructor(private readonly h: OverlayHandlers) {
-    const root = this.host.attachShadow({ mode: 'closed' });
-    root.append(el('style', { textContent: CSS }));
-    this.box = el('div', { class: 'box' });
-    this.box.setAttribute('role', 'dialog');
-    this.box.setAttribute('aria-label', 'AskJuni explanation');
-    root.append(this.box);
-    document.documentElement.append(this.host);
+  constructor(
+    private readonly handlers: OverlayHandlers,
+    opts: OverlayOptions = {},
+  ) {
+    this.root = this.host.attachShadow({ mode: opts.open ? 'open' : 'closed' });
+    this.root.append(h('style', {}, CSS));
+    this.card = h('section', { class: 'card', role: 'dialog', 'aria-label': COPY.name, 'aria-live': 'polite', tabindex: '-1' });
+    this.root.append(this.card);
+    this.card.addEventListener('keydown', (e) => {
+      if ((e as KeyboardEvent).key === 'Escape') this.handlers.onClose();
+    });
+    if (opts.mount) {
+      this.card.classList.add('inline');
+      opts.mount.append(this.host);
+    } else {
+      document.documentElement.append(this.host);
+    }
+  }
+
+  get shadow(): ShadowRoot {
+    return this.root;
   }
 
   close() {
     this.host.remove();
   }
 
-  private frame(...body: Node[]) {
-    const close = el('button', { class: 'x', textContent: '×' });
-    close.setAttribute('aria-label', 'Close');
-    close.onclick = () => this.h.onClose();
-    this.box.dir = this.dir;
-    this.box.replaceChildren(el('h2', {}, 'AskJuni', close), ...body);
+  private frame(...body: (Node | false | undefined)[]) {
+    const x = h('button', { class: 'x', 'aria-label': COPY.close, title: COPY.close, onclick: () => this.handlers.onClose() }, '×');
+    this.card.setAttribute('dir', this.dir);
+    this.card.replaceChildren(h('header', {}, h('span', { class: 'brand' }, COPY.name), x), h('div', { class: 'scroll' }, ...body));
+    this.card.focus({ preventScroll: true }); // keeps Escape working without drawing a ring on the close button
   }
 
   showPicker(cands: Candidate[]) {
-    this.frame(el('p', {}, 'More than one prompt is visible. Which one?'), ...cands.map((c) => { const b = el('button', { class: 'pick', textContent: c.label }); b.onclick = () => this.h.onPick(c); return b; }));
-  }
-
-  showPaste(reason: string) {
-    const ta = el('textarea');
-    const go = el('button', { class: 'go', textContent: 'Explain this text' });
-    go.onclick = () => ta.value.trim() && this.h.onPaste(ta.value);
-    this.frame(el('p', {}, reason), ta, go);
-  }
-
-  showSending(c: Candidate) {
     this.frame(
-      el('p', {}, 'Reading…'),
-      el('p', { class: 'note' }, `Sent to AskJuni: the notice text, ${c.choices.length} choice label(s) and ${c.policyLinks.length} policy link(s). Not sent: anything you typed, account details or the rest of the page.`),
+      h('h2', {}, COPY.pickTitle),
+      ...cands.map((c) => h('button', { class: 'pick', onclick: () => this.handlers.onPick(c) }, c.label.length > 110 ? `${c.label.slice(0, 110)}…` : c.label)),
     );
   }
 
-  showError(message: string) {
-    this.frame(el('p', {}, `Could not explain this: ${message}`));
+  showPaste() {
+    const ta = h('textarea', { 'aria-label': COPY.pasteHelp }) as HTMLTextAreaElement;
+    this.frame(
+      h('h2', {}, COPY.pasteTitle),
+      h('p', { class: 'big' }, COPY.pasteHelp),
+      ta,
+      h('button', { class: 'go', onclick: () => ta.value.trim() && this.handlers.onPaste(ta.value) }, COPY.pasteButton),
+    );
+    ta.focus();
+  }
+
+  showSending(c: Candidate) {
+    this.lastCandidate = c;
+    this.lastChoices = c.choices;
+    this.showLoading(COPY.loadingBox, c.choices);
+  }
+
+  /** Loading state for a pasted address: no message text was captured, so there is no choice list. */
+  showChecking(sentNote: string) {
+    this.lastCandidate = undefined;
+    this.lastChoices = [];
+    this.sentText = sentNote;
+    this.showLoading(COPY.loadingPages, []);
+  }
+
+  private showLoading(step: string, choices: string[]) {
+    const c = this.lastCandidate;
+    this.frame(
+      h('h2', {}, COPY.loadingTitle),
+      h('div', { class: 'spin', role: 'status', 'aria-label': step }),
+      h('p', { class: 'big' }, step),
+      choices.length > 0 && h('div', {}, h('b', {}, COPY.yourOptions), h('div', { class: 'options' }, ...choices.slice(0, 6).map((o) => h('span', { class: 'chip' }, o)))),
+      h('p', { class: 'meta' }, COPY.loadingSlow),
+      c ? this.sentNote(c.choices.length, c.policyLinks.length) : this.sentText ? h('details', {}, h('summary', {}, COPY.sentTitle), h('p', { class: 'meta' }, this.sentText)) : undefined,
+    );
+  }
+
+  private sentNote(choices: number, links: number) {
+    return h('details', {}, h('summary', {}, COPY.sentTitle), h('p', { class: 'meta' }, COPY.sent(choices, links)));
+  }
+
+  showError() {
+    this.frame(h('h2', {}, COPY.errorTitle), h('p', { class: 'big' }, COPY.errorBody));
   }
 
   /** Called for each event from the backend. */
   update(ev: ExplainEvent, language: string) {
     this.dir = RTL.has(language) ? 'rtl' : 'ltr';
-    if (ev.type === 'provisional') this.showExplanation(ev.explanation, true);
-    else if (ev.type === 'completed') this.showExplanation(ev.explanation, false);
-    else if (ev.type === 'failed') this.showError(ev.message);
+    if (ev.type === 'provisional') this.showLoading(COPY.loadingPages, this.lastChoices);
+    else if (ev.type === 'completed') this.showExplanation(ev.explanation);
+    else if (ev.type === 'failed') this.showError();
   }
 
-  private showExplanation(x: Explanation, pending: boolean) {
-    const scope = x.scope === 'notice-only' ? 'From this notice only' : 'From this notice and the linked policies';
-    const parts: Node[] = [el('span', { class: 'tag', textContent: pending ? `${scope} (reading the policies…)` : scope }), el('p', {}, x.summary)];
-    for (const f of x.findings) {
-      if (f.status === 'not-addressed' && !f.answer) continue;
-      parts.push(el('div', {}, el('span', { class: 'q' }, f.question), el('span', { class: 'status' }, f.status), el('div', {}, f.answer)));
-      f.citations.forEach((c) => parts.push(el('blockquote', {}, `“${c.quote}”`)));
-    }
-    if (x.openQuestions.length) parts.push(el('div', {}, el('strong', {}, 'Left open'), el('ul', {}, ...x.openQuestions.map((q) => el('li', {}, q)))));
+  private row(f: Finding): HTMLElement {
+    const status = f.status === 'stated' ? 'stated' : f.status === 'unclear' ? 'unclear' : 'missing';
+    const answer = f.status === 'not-addressed' ? COPY.theyDontSay : f.answer || COPY.notFound;
+    const quotes = f.citations.length
+      ? h('details', {}, h('summary', {}, COPY.whereItSays), ...f.citations.map((c) => h('blockquote', {}, `“${c.quote}”`)))
+      : undefined;
+    return h(
+      'section',
+      { class: 'row', 'data-status': status },
+      icon(f.question),
+      h('div', {}, h('h3', {}, QUESTION_TITLE[f.question] ?? f.question, status === 'unclear' && h('span', { class: 'pill' }, COPY.notClear)), h('p', { class: status === 'missing' ? 'missing' : '' }, answer), quotes),
+    );
+  }
+
+  private showExplanation(x: Explanation) {
     const read = x.sources.filter((s) => s.kind === 'policy');
-    if (read.length) {
-      parts.push(el('div', { class: 'note' }, 'Read: ', ...read.flatMap((s, i) => { const a = el('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer', textContent: new URL(s.url).pathname }); return i ? [', ', a] : [a]; }), x.sources.some((s) => s.excerpted) ? ' (long documents were read in part)' : ''));
-    }
-    if (x.unreadLinks.length) parts.push(el('div', { class: 'note' }, `Could not read: ${x.unreadLinks.map((u) => `${u.url} (${u.reason})`).join('; ')}`));
-    parts.push(el('div', { class: 'note' }, 'This is an explanation of what the documents say, not advice. You decide using the site’s own controls.'));
-    this.frame(...parts);
+    const readLine = read.length === 0 ? COPY.readOnlyMessage : COPY.readMessageAnd(read.length);
+    const links = read.flatMap((s, i) => {
+      let name = s.url;
+      try {
+        name = new URL(s.url).pathname.replace(/\/$/, '').split('/').pop() || new URL(s.url).hostname;
+      } catch {
+        /* keep the raw address */
+      }
+      const a = h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, name);
+      return i ? [', ', a] : [a];
+    });
+    this.frame(
+      h('div', { class: 'short' }, h('b', {}, COPY.inShort), h('p', {}, x.summary)),
+      ...x.findings.map((f) => this.row(f)),
+      x.openQuestions.length > 0 && h('div', { class: 'notsaid' }, h('b', {}, COPY.notSaid), h('ul', {}, ...x.openQuestions.map((q) => h('li', {}, q)))),
+      h(
+        'div',
+        { class: 'meta' },
+        readLine,
+        links.length > 0 && h('span', {}, ' (', ...links, ')'),
+        x.sources.some((s) => s.excerpted) && h('div', {}, COPY.readLong),
+        x.unreadLinks.length > 0 && h('div', {}, `${COPY.couldNotRead} ${x.unreadLinks.map((u) => u.url).join(', ')}`),
+        this.lastCandidate ? this.sentNote(this.lastCandidate.choices.length, this.lastCandidate.policyLinks.length) : this.sentText ? h('details', {}, h('summary', {}, COPY.sentTitle), h('p', { class: 'meta' }, this.sentText)) : undefined,
+      ),
+      h('div', { class: 'foot' }, COPY.footer),
+    );
   }
 }

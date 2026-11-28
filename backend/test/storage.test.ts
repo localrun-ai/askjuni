@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { NONE } from './helpers.ts';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
-import { PgPolicyArchive, PgReportStore } from '../src/adapters/postgres.ts';
+import { PgPolicyArchive, PgReportStore, pruneReports } from '../src/adapters/postgres.ts';
 import { TieredStore, type RedisClient } from '../src/adapters/redis.ts';
 import { ExplainService } from '../src/core/explain.ts';
 import { migrate } from '../src/db/migrate.ts';
@@ -64,7 +65,7 @@ test('a changed policy produces a new explanation instead of the cached one', as
   const llm = {
     completeJson: async () => {
       calls++;
-      return { summary: `v${calls}`, findings: [], openQuestions: [] };
+      return { summary: `v${calls}`, findings: NONE, openQuestions: [] };
     },
   };
   const s = new ExplainService({ llm, fetcher, store: new PgReportStore(pool), archive: new PgPolicyArchive(pool) });
@@ -77,4 +78,29 @@ test('a changed policy produces a new explanation instead of the cached one', as
   const changed = await s.explainOnce(req);
   assert.equal(calls, 2);
   assert.notEqual(changed.summary, first.summary);
+});
+
+test('expired reports are not served, are pruned, and are replaced by a fresh one', async (t) => {
+  if (!up) return t.skip('no test database');
+  const store = new PgReportStore(pool, 90);
+  await store.put('old', JSON.stringify({ v: 1 }));
+  await store.put('fresh', JSON.stringify({ v: 2 }));
+  await pool.query("UPDATE reports SET created_at = now() - interval '91 days' WHERE key = 'old'");
+  assert.equal(await store.get('old'), undefined);
+  assert.equal(await store.get('fresh'), JSON.stringify({ v: 2 }));
+  assert.equal(await pruneReports(pool, 90), 1);
+  await store.put('old', JSON.stringify({ v: 3 })); // regenerated after expiry
+  assert.equal(await store.get('old'), JSON.stringify({ v: 3 }));
+});
+
+test('an unchanged policy is not logged again within a day, a changed one always is', async (t) => {
+  if (!up) return t.skip('no test database');
+  const a = new PgPolicyArchive(pool);
+  const same = { url: 'https://y.test/p', finalUrl: 'https://y.test/p', text: 'Same wording.' };
+  await a.record(same);
+  await a.record(same);
+  await a.record(same);
+  await a.record({ ...same, text: 'Changed wording.' });
+  const n = (await pool.query("SELECT count(*)::int n FROM policy_observations WHERE final_url = 'https://y.test/p'")).rows[0].n;
+  assert.equal(n, 2);
 });

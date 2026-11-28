@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import { NONE } from './helpers.ts';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import { ExplainService } from '../src/core/explain.ts';
 import { createRestServer } from '../src/transports/rest.ts';
 
 const service = new ExplainService({
-  llm: { completeJson: async () => ({ summary: 'x', findings: [], openQuestions: [] }) },
+  llm: { completeJson: async () => ({ summary: 'x', findings: NONE, openQuestions: [] }) },
   fetcher: { fetch: async () => ({ ok: false, reason: 'no' }) },
 });
 const body = JSON.stringify({ notice: { text: 'We use cookies.', choices: ['OK'], policyLinks: [] }, language: 'en' });
@@ -51,3 +52,33 @@ test('CORS only for allowed origins', () =>
     const other = await fetch(`${base}/v1/explain`, { method: 'POST', body, headers: { origin: 'https://evil.test' } });
     assert.equal(other.headers.get('access-control-allow-origin'), null);
   }));
+
+test('check-site turns a pasted address into an explanation, and refuses bad input', () =>
+  withServer(async (base) => {
+    const ok = await fetch(`${base}/v1/check-site`, { method: 'POST', body: JSON.stringify({ url: 'example.com', language: 'en' }) });
+    assert.equal(ok.status, 200);
+    assert.equal((await ok.json()).scope, 'notice-only');
+    const bad = await fetch(`${base}/v1/check-site`, { method: 'POST', body: JSON.stringify({ url: 'ftp://x.com' }) });
+    assert.equal(bad.status, 400);
+  }));
+
+test('too many analyses at once get a busy answer', async () => {
+  let release: () => void = () => undefined;
+  const slow = new ExplainService({
+    llm: { completeJson: () => new Promise((r) => (release = () => r({ summary: 'x', findings: NONE, openQuestions: [] }))) },
+    fetcher: { fetch: async () => ({ ok: false, reason: 'no' }) },
+  });
+  const s = createRestServer(slow, { maxConcurrent: 1 });
+  await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
+  try {
+    const first = fetch(`${base}/v1/explain`, { method: 'POST', body });
+    await new Promise((r) => setTimeout(r, 100));
+    const second = await fetch(`${base}/v1/explain`, { method: 'POST', body });
+    assert.equal(second.status, 503);
+    release();
+    assert.equal((await first).status, 200);
+  } finally {
+    s.close();
+  }
+});

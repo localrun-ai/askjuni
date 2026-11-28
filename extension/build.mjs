@@ -23,3 +23,8 @@ writeFileSync(
     2,
   ),
 );
+
+if (process.argv.includes('--preview')) {
+  await build({ entryPoints: { preview: 'preview/preview.ts' }, bundle: true, format: 'iife', outdir: 'dist-preview', logLevel: 'info' });
+  cpSync('preview/index.html', 'dist-preview/index.html');
+}

@@ -1,9 +1,15 @@
 // Transport: REST and server sent events. Maps HTTP to ExplainService and back, with no logic of its own.
 //   POST /v1/explain          -> final Explanation as JSON
 //   POST /v1/explain/stream   -> text/event-stream of ExplainEvent
+//   POST /v1/check-site       -> same, from {url, language}: a pasted site or policy address
+//   POST /v1/check-site/stream
+//   GET  /*                   -> the website, when a static folder is given
 //   GET  /healthz
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { extname, join, normalize } from 'node:path';
 import { ExplainError, type ExplainService } from '../core/explain.ts';
+import { requestFromUrl } from '../core/site.ts';
 import type { ExplainRequest } from '../core/types.ts';
 
 export interface RestOptions {
@@ -12,7 +18,13 @@ export interface RestOptions {
   ratePerMinute?: number;
   /** Allowed browser origins, for example the extension's chrome-extension:// origin. Empty means none. */
   allowedOrigins?: string[];
+  /** Analyses that may run at once. Extra requests get a plain "busy" answer instead of queueing for minutes. */
+  maxConcurrent?: number;
+  /** Folder with the built website, served on GET. */
+  staticDir?: string;
 }
+
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
 
 const STATUS: Record<string, number> = { 'invalid-request': 400, cancelled: 499, 'model-error': 502, internal: 500 };
 
@@ -20,6 +32,8 @@ export function createRestServer(service: ExplainService, opts: RestOptions = {}
   const maxBody = opts.maxBodyBytes ?? 64 * 1024;
   const limit = opts.ratePerMinute ?? 30;
   const hits = new Map<string, { n: number; reset: number }>();
+  const maxConcurrent = opts.maxConcurrent ?? 2;
+  let running = 0;
 
   function rateLimited(addr: string): boolean {
     const now = Date.now();
@@ -66,27 +80,52 @@ export function createRestServer(service: ExplainService, opts: RestOptions = {}
         return void res.end();
       }
       if (req.method === 'GET' && req.url === '/healthz') return send(res, 200, { ok: true });
-      if (req.method !== 'POST' || (req.url !== '/v1/explain' && req.url !== '/v1/explain/stream')) return send(res, 404, { error: 'not-found' }, origin);
+      if (req.method === 'GET' && opts.staticDir) return serveStatic(req, res, opts.staticDir);
+      const path = req.url ?? '';
+      const isSite = path === '/v1/check-site' || path === '/v1/check-site/stream';
+      const isStream = path.endsWith('/stream');
+      if (req.method !== 'POST' || !(isSite || path === '/v1/explain' || path === '/v1/explain/stream')) return send(res, 404, { error: 'not-found' }, origin);
       if (rateLimited(req.socket.remoteAddress ?? 'unknown')) return send(res, 429, { error: 'rate-limited' }, origin);
 
-      const body = (await readJson(req)) as ExplainRequest;
+      const raw = (await readJson(req)) as ExplainRequest & { url?: string };
+      const body: ExplainRequest = isSite ? requestFromUrl(raw?.url as string, typeof raw?.language === 'string' ? raw.language : 'en') : raw;
+      if (running >= maxConcurrent) return send(res, 503, { error: 'busy', message: 'AskJuni is busy reading other pages. Please try again in a minute.' }, origin);
+      running++;
       const abort = new AbortController();
       res.on('close', () => abort.abort());
-
-      if (req.url === '/v1/explain') {
-        const explanation = await service.explainOnce(body, abort.signal);
-        return send(res, 200, explanation, origin);
+      try {
+        if (!isStream) {
+          const explanation = await service.explainOnce(body, abort.signal);
+          return send(res, 200, explanation, origin);
+        }
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', ...cors(origin) });
+        for await (const event of service.explain(body, abort.signal)) {
+          res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+        }
+        res.end();
+      } finally {
+        running--;
       }
-
-      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', ...cors(origin) });
-      for await (const event of service.explain(body, abort.signal)) {
-        res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
-      }
-      res.end();
     } catch (e) {
       if (e instanceof ExplainError) return send(res, STATUS[e.code] ?? 500, { error: e.code, message: e.message }, origin);
       if (!res.headersSent) send(res, 500, { error: 'internal' }, origin);
       else res.end();
     }
   });
+}
+
+function serveStatic(req: IncomingMessage, res: ServerResponse, dir: string) {
+  const urlPath = decodeURIComponent((req.url ?? '/').split('?')[0]);
+  let file = normalize(join(dir, urlPath === '/' ? 'index.html' : urlPath));
+  if (!file.startsWith(normalize(dir))) {
+    res.writeHead(403);
+    return void res.end();
+  }
+  if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html');
+  if (!existsSync(file)) {
+    res.writeHead(404, { 'content-type': 'text/plain' });
+    return void res.end('Not found');
+  }
+  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
+  res.end(readFileSync(file));
 }

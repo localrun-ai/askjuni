@@ -9,7 +9,8 @@
     "test": "node --import tsx --test test/*.test.ts",
     "cli": "node --import tsx src/transports/cli.ts",
     "start": "node --import tsx src/server.ts",
-    "migrate": "node --import tsx src/db/migrate.ts"
+    "migrate": "node --import tsx src/db/migrate.ts",
+    "prune": "node --import tsx -e \"import('./src/adapters/postgres.ts').then(async (m) => { const pool = m.createPool(); console.log('removed', await m.pruneReports(pool)); await pool.end(); })\""
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

@@ -34,6 +34,7 @@ extension / CLI / REST / MCP / A2A / WebSocket      transports (src/transports)
 - **Postgres** (`migrations/`, run with `npm run migrate` in `backend/`) holds public policy text once per distinct content (deduplicated by hash), a timeline of every observation of each policy URL, and the finished reports as JSONB. UTF8 end to end.
 - **Redis** sits in front of Postgres for hot reports. Reads go Redis, then Postgres, refilling Redis. Writes go to Postgres first. If Redis is down or restarted, answers still come from Postgres.
 - The report key covers the notice, the language, the analysis version and the hash of the exact policy text that was read, so a changed policy never returns an old explanation.
+- **Retention.** Policy versions are kept, because comparing versions is the point, and an unchanged policy is logged at most once a day. Redis entries last 24 hours. Finished reports are served for 90 days (`ASKJUNI_REPORT_TTL_DAYS`), then regenerated on the next request, and deleted by a daily prune (`npm run prune` runs it by hand). The notice text a person sends is never stored on its own, only the finished explanation, which can quote it.
 - Choose storage with `ASKJUNI_DATABASE_URL` and `ASKJUNI_REDIS_URL`. With neither set the server keeps results in memory only.
 - Integration tests use a local database named `askjuni_test` and skip when it is not reachable.
 

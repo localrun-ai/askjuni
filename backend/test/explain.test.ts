@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { NONE } from './helpers.ts';
 import { test } from 'node:test';
 import { MemoryStore } from '../src/adapters/memory-store.ts';
-import { ExplainError, ExplainService } from '../src/core/explain.ts';
+import { ExplainError, ExplainService, resolveQuestion } from '../src/core/explain.ts';
 import type { LLMClient, PolicyFetcher } from '../src/core/ports.ts';
 import type { ExplainEvent, ExplainRequest } from '../src/core/types.ts';
 import { CLEAN_RESULT } from '../src/core/wording.ts';
@@ -63,8 +64,25 @@ test('reassuring model wording is replaced', async () => {
   assert.ok(!/safe/i.test(ex.summary.replace(CLEAN_RESULT, '')));
 });
 
+test('plain-word questions from the model are matched, and an unreadable answer fails instead of saying they do not say', async () => {
+  assert.equal(resolveQuestion('What data do they collect?'), 'collected');
+  assert.equal(resolveQuestion('How do they use the data?'), 'use');
+  assert.equal(resolveQuestion('Do they share data with others?'), 'shared');
+  assert.equal(resolveQuestion('How long do they keep the data?'), 'retention');
+  assert.equal(resolveQuestion('Can I change my choices?'), 'choices');
+  assert.equal(resolveQuestion('retention'), 'retention');
+  assert.equal(resolveQuestion('banana'), undefined);
+  const plain = full('keep your selfie for 30 days');
+  const wording = ['What data do they collect?', 'How do they use the data?', 'Do they share data with others?', 'How long do they keep the data?', 'Can I change my choices?'];
+  plain.findings = plain.findings.map((f, i) => ({ ...f, question: wording[i] }));
+  const ex = await new ExplainService({ llm: llmReturning(plain), fetcher: fetcher() }).explainOnce(req(['https://x.test/p']));
+  assert.ok(ex.findings.every((f) => f.status === 'stated'));
+  const junk = { summary: 'x', findings: [{ question: 'banana', status: 'stated', answer: 'y', citations: [] }], openQuestions: [] };
+  await assert.rejects(new ExplainService({ llm: llmReturning(junk), fetcher: fetcher() }).explainOnce(req()), (e: ExplainError) => e.code === 'model-error');
+});
+
 test('missing questions become open questions, and unread links are reported', async () => {
-  const ex = await new ExplainService({ llm: llmReturning({ summary: 'x', findings: [], openQuestions: [] }), fetcher: fetcher(false) }).explainOnce(
+  const ex = await new ExplainService({ llm: llmReturning({ summary: 'x', findings: NONE, openQuestions: [] }), fetcher: fetcher(false) }).explainOnce(
     req(['https://x.test/gone']),
   );
   assert.equal(ex.scope, 'notice-only');
@@ -103,10 +121,10 @@ test('question and status names are matched without regard to case', async () =>
 test('long documents: an absent answer is worded as not found in the parts read', async () => {
   const long = 'Filler about our history and offices. '.repeat(900) + 'We keep your selfie for 30 days.';
   const longFetcher: PolicyFetcher = { fetch: async (url) => ({ ok: true, text: long, finalUrl: url }) };
-  const ex = await new ExplainService({ llm: llmReturning({ summary: 'x', findings: [], openQuestions: [] }), fetcher: longFetcher, promptChars: 4000 }).explainOnce(
+  const ex = await new ExplainService({ llm: llmReturning({ summary: 'x', findings: NONE, openQuestions: [] }), fetcher: longFetcher, promptChars: 4000 }).explainOnce(
     req(['https://x.test/long']),
   );
   assert.ok(ex.sources.some((s) => s.excerpted));
-  assert.ok(ex.findings.every((f) => f.answer.startsWith('We did not find this in the parts of the documents we read')));
+  assert.ok(ex.findings.every((f) => f.answer.startsWith('We did not find this in the parts we read')));
   assert.ok(ex.openQuestions.every((q) => q.startsWith('We did not find this in the parts we read')));
 });

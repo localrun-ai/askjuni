@@ -1,0 +1,21 @@
+:root { --bg: #f5f7fc; --ink: #14213d; --soft: #4a5775; --line: #dfe5f1; --accent: #2447c8; --accent-ink: #fff; --card: #fff; --bad: #a3202d; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0f1424; --ink: #eef1fa; --soft: #aab4d0; --line: #2a3452; --accent: #8fa8ff; --accent-ink: #0d1430; --card: #151b2e; --bad: #ff9aa5; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.55 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+main { max-width: 720px; margin: 0 auto; padding: 32px 20px 64px; }
+.brand { margin: 0 0 28px; font-weight: 800; color: var(--accent); letter-spacing: .01em; }
+h1 { font-size: clamp(30px, 6vw, 44px); line-height: 1.12; margin: 0 0 14px; }
+.lead { font-size: 20px; color: var(--soft); margin: 0 0 26px; max-width: 34em; }
+.ask { display: flex; gap: 10px; flex-wrap: wrap; }
+.ask input { flex: 1 1 260px; min-width: 0; font: inherit; font-size: 20px; padding: 16px 18px; color: var(--ink); background: var(--card); border: 2px solid var(--line); border-radius: 14px; }
+.ask input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); }
+.ask button { font: inherit; font-size: 19px; font-weight: 700; padding: 16px 24px; color: var(--accent-ink); background: var(--accent); border: 0; border-radius: 14px; cursor: pointer; }
+.ask button:disabled { opacity: .6; cursor: progress; }
+.ask button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.problem { margin: 10px 2px 0; color: var(--bad); font-weight: 600; }
+#result { margin-top: 28px; }
+.how { margin-top: 56px; padding-top: 28px; border-top: 1px solid var(--line); color: var(--soft); font-size: 17px; }
+.how h2 { color: var(--ink); font-size: 20px; margin: 0 0 8px; }
+.how li { margin: 4px 0; }
+.how a { color: var(--accent); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

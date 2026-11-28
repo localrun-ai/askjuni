@@ -2,7 +2,7 @@ import { selectPassages } from './passages.ts';
 import { QUESTIONS, type SourceDocument } from './types.ts';
 
 /** Bump when the prompt or output shape changes, so cached explanations are not reused across versions. */
-export const ANALYSIS_VERSION = '2';
+export const ANALYSIS_VERSION = '4';
 
 /** Total characters of document text per request. Small default suits local models; raise it for large-context models. */
 export const DEFAULT_PROMPT_CHARS = 12_000;
@@ -16,9 +16,14 @@ Rules:
 - Separate what a company says it may do from what it does. Say "the notice says", not "the company does".
 - Never say a notice is safe, fine or harmless, and never advise accepting or declining.
 - List in "openQuestions" every important thing the documents leave unanswered.
-- Write "summary" and each "answer" in the requested language, plainly, in at most 100 words for the summary.
+- Write for a 12 year old. Use the requested language. Short sentences of at most 15 words. Everyday words only.
+- Do not use legal or technical words such as "process", "controller", "legitimate interest", "third party", "retain" or "disclose". Say what actually happens: "they keep it", "they share it with other companies".
+- "summary" is two sentences at most (under 40 words) and says the main thing a person should know.
+- Each "answer" is one or two short sentences (under 30 words) that start with the fact, for example "They keep your selfie for 30 days."
+- Keep names of real companies, numbers, and time periods exactly as the documents give them.
 Reply with one JSON object only, shaped as:
-{"summary": string, "findings": [{"question": string, "status": string, "answer": string, "citations": [{"documentId": string, "quote": string}]}], "openQuestions": [string]}`;
+{"summary": string, "findings": [{"question": string, "status": string, "answer": string, "citations": [{"documentId": string, "quote": string}]}], "openQuestions": [string]}
+In "findings" give exactly one entry for each of these five keys, and write the key itself in "question", never a sentence: "collected", "use", "shared", "retention", "choices". "status" is exactly one of "stated", "unclear", "not-addressed".`;
 
 export function buildUserPrompt(
   language: string,
