@@ -1,7 +1,7 @@
 import { SseParser } from './sse.ts';
 import type { ExplainEvent } from '../../backend/src/core/types.ts';
 
-const DEFAULT_API = 'http://127.0.0.1:4330';
+const DEFAULT_API = 'http://127.0.0.1:4322';
 
 async function apiUrl(): Promise<string> {
   const { apiUrl } = await chrome.storage.sync.get('apiUrl');

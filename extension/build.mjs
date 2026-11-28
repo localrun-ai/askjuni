@@ -17,7 +17,7 @@ writeFileSync(
       action: { default_title: 'Explain this' },
       background: { service_worker: 'background.js' },
       permissions: ['activeTab', 'scripting', 'storage'],
-      host_permissions: ['http://127.0.0.1:4330/*', ...(testHost ? [testHost] : [])],
+      host_permissions: ['http://127.0.0.1:4322/*', ...(testHost ? [testHost] : [])],
     },
     null,
     2,

@@ -9,7 +9,7 @@ const problem = document.getElementById('problem') as HTMLElement;
 const result = document.getElementById('result') as HTMLElement;
 
 const language = (navigator.language || 'en').split('-')[0];
-const API = location.protocol === 'file:' ? 'http://127.0.0.1:4330' : '';
+const API = location.protocol === 'file:' ? 'http://127.0.0.1:4322' : '';
 let overlay: Overlay | undefined;
 let abort: AbortController | undefined;
 

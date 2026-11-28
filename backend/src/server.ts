@@ -30,9 +30,11 @@ if (process.env.ASKJUNI_DATABASE_URL) {
   }
 }
 
+const llm = new SchemaLLMClient(llmConfigFromEnv());
+console.log(`Model: ${llm.id}`); // names the provider and model only, never a key
 const service = new ExplainService({
   promptChars: process.env.ASKJUNI_PROMPT_CHARS ? Number(process.env.ASKJUNI_PROMPT_CHARS) : undefined,
-  llm: new SchemaLLMClient(llmConfigFromEnv()),
+  llm,
   fetcher: new HttpPolicyFetcher(),
   store,
   archive,

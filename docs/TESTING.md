@@ -39,7 +39,7 @@ Add each new site here with what went wrong, so fixes are tied to real cases.
 ## Try the extension
 
 ```
-cd backend && npm start                       # API on 127.0.0.1:4330, with the ASKJUNI_LLM_* variables set
+cd backend && npm start                       # API on 127.0.0.1:4330 for development, with .env filled in; the live service uses 4322
 cd extension && npm install && npm run build
 ```
 
