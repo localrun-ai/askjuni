@@ -6,6 +6,12 @@ Status: early prototype. `backend/` explains a notice and its policies with veri
 
 AskJuni never says a notice is safe. It reports what it read, what the documents say, and which questions they leave open.
 
+## Contributing and security
+
+See `CONTRIBUTING.md` and `SECURITY.md`. To run it yourself, see `docs/DEPLOY.md`.
+
 ## Licence
 
 GNU Affero General Public License v3.0. See [LICENSE](LICENSE).
+
+The name "AskJuni" and its logo are not covered by the licence. Forks are welcome under a different name.
