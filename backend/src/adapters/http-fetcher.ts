@@ -1,14 +1,15 @@
-import { lookup } from 'node:dns/promises';
+import { lookup as dnsLookup } from 'node:dns';
 import { isIP } from 'node:net';
+import { Agent, fetch as undiciFetch } from 'undici';
 import type { PageLink } from '../core/discover.ts';
 import type { PolicyFetcher } from '../core/ports.ts';
 
 const MAX_BYTES = 2 * 1024 * 1024;
 
-function privateAddress(ip: string): boolean {
-  if (ip.includes(':')) return ip === '::1' || /^f[cd]/i.test(ip) || /^fe80/i.test(ip) || ip.startsWith('::ffff:127.');
+export function privateAddress(ip: string): boolean {
+  if (ip.includes(':')) return ip === '::1' || ip === '::' || /^f[cd]/i.test(ip) || /^fe80/i.test(ip) || /^::ffff:/i.test(ip);
   const [a, b] = ip.split('.').map(Number);
-  return a === 10 || a === 127 || a === 0 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
+  return a === 10 || a === 127 || a === 0 || a >= 224 || (a === 100 && b >= 64 && b <= 127) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
 }
 
 const NAMED: Record<string, string> = {
@@ -48,6 +49,24 @@ export function extractLinks(html: string): PageLink[] {
 }
 
 /**
+ * Connects only to addresses that passed the check. The check runs inside the connection's own DNS lookup, so a
+ * hostile DNS answer cannot swap in a private address between "checked" and "connected".
+ */
+const safeAgent = new Agent({
+  connect: {
+    lookup: (hostname, options, callback) => {
+      dnsLookup(hostname, { ...options, all: true }, (err, addresses) => {
+        if (err) return (callback as any)(err);
+        const list = Array.isArray(addresses) ? addresses : [{ address: addresses as unknown as string, family: 4 }];
+        if (list.length === 0 || list.some((a) => privateAddress(a.address))) return (callback as any)(new Error('address not allowed'));
+        if ((options as any)?.all) return (callback as any)(null, list);
+        (callback as any)(null, list[0].address, list[0].family);
+      });
+    },
+  },
+});
+
+/**
  * Plain fetcher with a private-address block. A stronger crawler (for example ~/proj/stack, which pins
  * validated IPs and re-checks redirects) can replace it behind the same PolicyFetcher interface.
  */
@@ -58,9 +77,8 @@ export class HttpPolicyFetcher implements PolicyFetcher {
       for (let hop = 0; hop < 4; hop++) {
         const u = new URL(current);
         if (u.protocol !== 'https:' && u.protocol !== 'http:') return { ok: false as const, reason: 'unsupported scheme' };
-        const ips = isIP(u.hostname) ? [u.hostname] : (await lookup(u.hostname, { all: true })).map((r) => r.address);
-        if (ips.length === 0 || ips.some(privateAddress)) return { ok: false as const, reason: 'address not allowed' };
-        const res = await fetch(current, { redirect: 'manual', signal, headers: { 'user-agent': 'AskJuniBot/0.0 (open source policy reader)' } });
+        if (isIP(u.hostname.replace(/^\[|\]$/g, '')) && privateAddress(u.hostname.replace(/^\[|\]$/g, ''))) return { ok: false as const, reason: 'address not allowed' };
+        const res = await undiciFetch(current, { dispatcher: safeAgent, redirect: 'manual', signal, headers: { 'user-agent': 'AskJuniBot/0.0 (open source policy reader)' } });
         if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
           current = new URL(res.headers.get('location')!, current).toString();
           continue;

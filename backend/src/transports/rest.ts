@@ -85,7 +85,7 @@ export function createRestServer(service: ExplainService, opts: RestOptions = {}
       const isSite = path === '/v1/check-site' || path === '/v1/check-site/stream';
       const isStream = path.endsWith('/stream');
       if (req.method !== 'POST' || !(isSite || path === '/v1/explain' || path === '/v1/explain/stream')) return send(res, 404, { error: 'not-found' }, origin);
-      if (rateLimited(req.socket.remoteAddress ?? 'unknown')) return send(res, 429, { error: 'rate-limited' }, origin);
+      if (rateLimited(clientAddress(req))) return send(res, 429, { error: 'rate-limited' }, origin);
 
       const raw = (await readJson(req)) as ExplainRequest & { url?: string };
       const body: ExplainRequest = isSite ? requestFromUrl(raw?.url as string, typeof raw?.language === 'string' ? raw.language : 'en') : raw;
@@ -128,4 +128,16 @@ function serveStatic(req: IncomingMessage, res: ServerResponse, dir: string) {
   }
   res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
   res.end(readFileSync(file));
+}
+
+/**
+ * The visitor's address for rate limiting. Behind the Cloudflare tunnel every request arrives from the local
+ * tunnel process, so the real address is in CF-Connecting-IP. That header is trusted only when the request came
+ * from the local machine, because anyone else could write it themselves.
+ */
+export function clientAddress(req: IncomingMessage): string {
+  const peer = req.socket.remoteAddress ?? 'unknown';
+  const local = peer === '127.0.0.1' || peer === '::1' || peer === '::ffff:127.0.0.1';
+  const cf = req.headers['cf-connecting-ip'];
+  return local && typeof cf === 'string' && cf.length < 64 ? cf : peer;
 }
