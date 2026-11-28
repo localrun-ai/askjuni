@@ -1,0 +1,32 @@
+# Checking explanations against real sites
+
+Unit tests use mock models. The real check is a person reading the source beside the result.
+
+## Run one
+
+Start any OpenAI-compatible model server (for example llama.cpp) or set a hosted provider, then:
+
+```
+cd backend
+export ASKJUNI_LLM_PROVIDER=openai-compatible
+export ASKJUNI_LLM_ENDPOINT=http://127.0.0.1:8080/v1/chat/completions
+export ASKJUNI_LLM_MAX_TOKENS=3000
+npm run cli -- --policy https://example.com/privacy     # one policy page
+npm run cli -- --site https://example.com/              # find the site's policy pages
+npm run cli -- fixtures/idcheck-invented.json           # a captured notice
+```
+
+`ASKJUNI_PROMPT_CHARS` sets how much document text goes in one request (default 12000, sized for an 8k context). Raise it for larger models.
+
+## Check every claim
+
+For each finding marked "stated", open the cited source and confirm the quote says what the answer says. Note any case where the model overstated, missed a clear answer, or marked something unclear that the text states. A clean result must never come from a document that was not read: check "sources" and "unreadLinks".
+
+## Sites tried so far
+
+| Site | Path | Result |
+| --- | --- | --- |
+| app.dataannotation.tech privacy policy (53k characters) | `--policy` | Citations verify after fixing quote matching |
+| outlier.ai | `--site` | Found privacy, cookies and terms pages, citations verify |
+
+Add each new site here with what went wrong, so fixes are tied to real cases.

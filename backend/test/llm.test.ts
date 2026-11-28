@@ -37,3 +37,7 @@ test('unknown providers fail at construction', () => {
   assert.throws(() => new SchemaLLMClient({ provider: 'nope' }));
   assert.throws(() => new SchemaLLMClient({ provider: 'openai-compatible' }));
 });
+
+test('reasoning blocks before the JSON are ignored', () => {
+  assert.deepEqual(parseJsonReply('<think>let me think {not json}</think>\n{"a":4}'), { a: 4 });
+});

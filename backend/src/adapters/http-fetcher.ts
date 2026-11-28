@@ -1,8 +1,9 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import type { PageLink } from '../core/discover.ts';
 import type { PolicyFetcher } from '../core/ports.ts';
 
-const MAX_BYTES = 512 * 1024;
+const MAX_BYTES = 2 * 1024 * 1024;
 
 function privateAddress(ip: string): boolean {
   if (ip.includes(':')) return ip === '::1' || /^f[cd]/i.test(ip) || /^fe80/i.test(ip) || ip.startsWith('::ffff:127.');
@@ -10,18 +11,40 @@ function privateAddress(ip: string): boolean {
   return a === 10 || a === 127 || a === 0 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
 }
 
+const NAMED: Record<string, string> = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ldquo: '"', rdquo: '"', lsquo: "'", rsquo: "'",
+  ndash: '-', mdash: '-', hellip: '...', copy: '(c)', reg: '(r)', trade: '(tm)', bull: '*',
+};
+
+export function decodeEntities(s: string): string {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] === '#') {
+      const n = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;
+    }
+    return NAMED[e.toLowerCase()] ?? m;
+  });
+}
+
 export function htmlToText(html: string): string {
-  return html
-    .replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/\s+/g, ' ')
+  return decodeEntities(
+    html
+      .replace(/<(script|style|noscript|svg|head)[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<\/(p|div|li|h[1-6]|tr|br)>|<br\s*\/?>/gi, '\n')
+      .replace(/<\/?(a|b|i|u|em|strong|span|code|small|sup|sub|mark|font|abbr)\b[^>]*>/gi, '')
+      .replace(/<[^>]+>/g, ' '),
+  )
+    .replace(/[ \t\u00a0]+/g, ' ')
+    .replace(/\s*\n\s*/g, '\n')
     .trim();
+}
+
+export function extractLinks(html: string): PageLink[] {
+  const out: PageLink[] = [];
+  for (const m of html.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    out.push({ url: decodeEntities(m[1]), text: decodeEntities(m[2].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim() });
+  }
+  return out;
 }
 
 /**
@@ -44,10 +67,10 @@ export class HttpPolicyFetcher implements PolicyFetcher {
         }
         if (!res.ok) return { ok: false as const, reason: `HTTP ${res.status}` };
         const buf = new Uint8Array(await res.arrayBuffer());
-        if (buf.byteLength > MAX_BYTES) return { ok: false as const, reason: 'document too large' };
-        const raw = new TextDecoder().decode(buf);
+        const raw = new TextDecoder().decode(buf.byteLength > MAX_BYTES ? buf.subarray(0, MAX_BYTES) : buf);
         const type = res.headers.get('content-type') ?? '';
-        return { ok: true as const, text: type.includes('html') || raw.trimStart().startsWith('<') ? htmlToText(raw) : raw, finalUrl: current };
+        const isHtml = type.includes('html') || raw.trimStart().startsWith('<');
+        return { ok: true as const, text: isHtml ? htmlToText(raw) : raw, finalUrl: current, links: isHtml ? extractLinks(raw) : undefined };
       }
       return { ok: false as const, reason: 'too many redirects' };
     } catch (e) {

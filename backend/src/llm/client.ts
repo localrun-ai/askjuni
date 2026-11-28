@@ -44,7 +44,7 @@ function schemaFor(cfg: LLMConfig): any {
 
 /** Extracts the first JSON object from a reply, tolerating code fences and surrounding prose. */
 export function parseJsonReply(text: string): unknown {
-  const t = text.trim();
+  const t = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
   try {
     return JSON.parse(t);
   } catch {

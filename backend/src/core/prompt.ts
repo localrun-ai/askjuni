@@ -1,12 +1,15 @@
+import { selectPassages } from './passages.ts';
 import { QUESTIONS, type SourceDocument } from './types.ts';
 
 /** Bump when the prompt or output shape changes, so cached explanations are not reused across versions. */
-export const ANALYSIS_VERSION = '1';
+export const ANALYSIS_VERSION = '2';
 
-const MAX_DOC_CHARS = 24_000;
+/** Total characters of document text per request. Small default suits local models; raise it for large-context models. */
+export const DEFAULT_PROMPT_CHARS = 12_000;
 
 export const SYSTEM_PROMPT = `You explain consent notices and privacy policies to ordinary people.
 Rules:
+- Documents may be excerpts, with [...] where text was left out. Use only the text shown.
 - Use only the documents given. Never use outside knowledge about the company or the law.
 - For each question (${QUESTIONS.join(', ')}) give a status: "stated" when a document clearly answers it, "unclear" when it is vague or contradictory, "not-addressed" when it says nothing.
 - Every "stated" or "unclear" answer needs citations: copy the exact words from the document into "quote", and name the document in "documentId". Never paraphrase inside "quote".
@@ -17,7 +20,15 @@ Rules:
 Reply with one JSON object only, shaped as:
 {"summary": string, "findings": [{"question": string, "status": string, "answer": string, "citations": [{"documentId": string, "quote": string}]}], "openQuestions": [string]}`;
 
-export function buildUserPrompt(language: string, choices: string[], docs: SourceDocument[]): string {
-  const parts = docs.map((d) => `<document id="${d.id}" url="${d.url}" kind="${d.kind}">\n${d.text.slice(0, MAX_DOC_CHARS)}\n</document>`);
+export function buildUserPrompt(language: string, choices: string[], docs: SourceDocument[], totalChars = DEFAULT_PROMPT_CHARS): string {
+  const notice = docs.filter((d) => d.kind === 'notice');
+  const noticeChars = notice.reduce((n, d) => n + Math.min(d.text.length, 2000), 0);
+  const policies = docs.length - notice.length;
+  const perPolicy = policies > 0 ? Math.max(2000, Math.floor((totalChars - noticeChars) / policies)) : totalChars;
+  const parts = docs.map((d) => {
+    const passages = selectPassages(d.text, d.kind === 'notice' ? 2000 : perPolicy);
+    const body = passages.map((p) => p.text).join('\n[...]\n');
+    return `<document id="${d.id}" url="${d.url}" kind="${d.kind}">\n${body}\n</document>`;
+  });
   return `Language for the reply: ${language}\nChoices the page offers: ${JSON.stringify(choices)}\n\n${parts.join('\n\n')}`;
 }

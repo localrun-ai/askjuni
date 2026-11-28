@@ -1,4 +1,4 @@
-import type { SourceDocument } from './types.ts';
+import type { PageLink } from './discover.ts';
 
 /** The only thing the core needs from a language model. Providers live behind it in src/llm. */
 export interface LLMClient {
@@ -11,7 +11,7 @@ export interface LLMClient {
 }
 
 export interface PolicyFetcher {
-  fetch(url: string, signal?: AbortSignal): Promise<{ ok: true; text: string; finalUrl: string } | { ok: false; reason: string }>;
+  fetch(url: string, signal?: AbortSignal): Promise<{ ok: true; text: string; finalUrl: string; links?: PageLink[] } | { ok: false; reason: string }>;
 }
 
 /** Durable store and cache for reports. Memory now; Postgres and Redis behind the same interface later. */

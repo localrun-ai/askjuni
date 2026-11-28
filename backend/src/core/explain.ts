@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { citationHolds } from './citations.ts';
+import { pickPolicyLinks } from './discover.ts';
 import { ANALYSIS_VERSION, SYSTEM_PROMPT, buildUserPrompt } from './prompt.ts';
 import type { Clock, LLMClient, PolicyFetcher, ReportStore } from './ports.ts';
 import {
@@ -28,6 +29,8 @@ export class ExplainError extends Error {
 
 export interface ExplainDeps {
   llm: LLMClient;
+  /** Characters of document text per request. See DEFAULT_PROMPT_CHARS. */
+  promptChars?: number;
   fetcher: PolicyFetcher;
   store?: ReportStore;
   clock?: Clock;
@@ -76,13 +79,22 @@ export class ExplainService {
       }
     }
 
-    const links = [...new Set(req.notice.policyLinks)].slice(0, MAX_LINKS);
+    let links = [...new Set(req.notice.policyLinks)].slice(0, MAX_LINKS);
+    const discovered = new Set<string>();
+    const unread: Explanation['unreadLinks'] = [];
+    if (links.length === 0 && req.notice.pageUrl && /^https?:/i.test(req.notice.pageUrl)) {
+      // No links on the notice: look for the site's own policy pages and label them as general site information.
+      const page = await this.deps.fetcher.fetch(req.notice.pageUrl, signal);
+      if (page.ok && page.links) {
+        links = pickPolicyLinks(page.finalUrl, page.links, 3);
+        links.forEach((l) => discovered.add(l));
+      }
+    }
     if (links.length > 0) {
       yield { type: 'provisional', explanation: provisional(req, [notice], []) };
     }
 
     const docs: SourceDocument[] = [notice];
-    const unread: Explanation['unreadLinks'] = [];
     for (const url of links) {
       if (signal?.aborted) {
         yield { type: 'failed', code: 'cancelled', message: 'Cancelled.' };
@@ -91,6 +103,7 @@ export class ExplainService {
       const res = await this.deps.fetcher.fetch(url, signal);
       if (res.ok) {
         docs.push({ id: `policy-${docs.length}`, url: res.finalUrl, kind: 'policy', text: res.text, fetchedAt: now });
+        if (discovered.has(url)) discovered.add(res.finalUrl);
         yield { type: 'policy', url, ok: true };
       } else {
         unread.push({ url, reason: res.reason });
@@ -102,7 +115,7 @@ export class ExplainService {
     try {
       raw = await this.deps.llm.completeJson({
         system: SYSTEM_PROMPT,
-        user: buildUserPrompt(req.language, req.notice.choices, docs),
+        user: buildUserPrompt(req.language, req.notice.choices, docs, this.deps.promptChars),
         signal,
       });
     } catch (e) {
@@ -111,7 +124,7 @@ export class ExplainService {
       return;
     }
 
-    const explanation = assemble(raw, req, docs, unread);
+    const explanation = assemble(raw, req, docs, unread, discovered);
     if (cacheKey) await this.deps.store!.put(cacheKey, JSON.stringify(explanation));
     yield { type: 'completed', explanation };
   }
@@ -146,7 +159,7 @@ function provisional(req: ExplainRequest, docs: SourceDocument[], unread: Explan
   };
 }
 
-function assemble(raw: unknown, req: ExplainRequest, docs: SourceDocument[], unread: Explanation['unreadLinks']): Explanation {
+function assemble(raw: unknown, req: ExplainRequest, docs: SourceDocument[], unread: Explanation['unreadLinks'], discovered: Set<string> = new Set()): Explanation {
   const byId = new Map(docs.map((d) => [d.id, d]));
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const rawFindings = Array.isArray(obj.findings) ? obj.findings : [];
@@ -185,7 +198,7 @@ function assemble(raw: unknown, req: ExplainRequest, docs: SourceDocument[], unr
     summary,
     findings,
     openQuestions: [...new Set(open)],
-    sources: docs.map(({ id, url, kind }) => ({ id, url, kind })),
+    sources: docs.map(({ id, url, kind }) => ({ id, url, kind, ...(discovered.has(url) ? { discovered: true } : {}) })),
     unreadLinks: unread,
     scope: docs.length > 1 ? 'notice-and-policies' : 'notice-only',
     language: req.language,
