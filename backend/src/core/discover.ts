@@ -3,7 +3,7 @@ export interface PageLink {
   text: string;
 }
 
-const WANTED = /(privacy|cookie|data[- ]protection|terms|legal|datenschutz|confidentialit|politique)/i;
+const WANTED = /(privacy|cookie|data[- ]protection|terms|datenschutz|confidentialit|politique de confidentialit)/i;
 
 /** Picks likely policy links from a page, same site only, privacy first. Labelled "general site information" upstream. */
 export function pickPolicyLinks(base: string, links: PageLink[], max = 3): string[] {
@@ -26,6 +26,7 @@ export function pickPolicyLinks(base: string, links: PageLink[], max = 3): strin
     const h = u.hostname.replace(/^www\./, '');
     if (h !== host && !h.endsWith(`.${host}`) && !host.endsWith(`.${h}`)) continue;
     u.hash = '';
+    if (u.pathname === '/' || u.search.length > 40) continue; // a homepage or a tracking link is not a policy
     const key = u.toString();
     if (seen.has(key) || !WANTED.test(`${l.text} ${u.pathname}`)) continue;
     seen.add(key);

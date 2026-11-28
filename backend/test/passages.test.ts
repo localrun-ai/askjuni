@@ -51,3 +51,13 @@ test('quotes shortened with an ellipsis hold when each piece appears in order', 
 test('inline tags do not add spaces before punctuation', () => {
   assert.equal(htmlToText('<p><b>Identifiers</b>, including <a href="/x">your name</a>.</p>'), 'Identifiers, including your name.');
 });
+
+test('homepages, tracking links and unrelated legal words are not picked', () => {
+  const links = [
+    { url: '/', text: 'Privacy and security home' },
+    { url: '/newsletters?utm_source=homepage&utm_medium=onsite&utm_campaign=very-long-campaign-name', text: 'Terms of our newsletter' },
+    { url: '/security', text: 'Security' },
+    { url: '/legal/privacy-notice', text: 'Privacy notice' },
+  ];
+  assert.deepEqual(pickPolicyLinks('https://toloka.ai/', links, 3), ['https://toloka.ai/legal/privacy-notice']);
+});

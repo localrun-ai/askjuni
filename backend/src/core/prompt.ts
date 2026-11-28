@@ -20,15 +20,22 @@ Rules:
 Reply with one JSON object only, shaped as:
 {"summary": string, "findings": [{"question": string, "status": string, "answer": string, "citations": [{"documentId": string, "quote": string}]}], "openQuestions": [string]}`;
 
-export function buildUserPrompt(language: string, choices: string[], docs: SourceDocument[], totalChars = DEFAULT_PROMPT_CHARS): string {
+export function buildUserPrompt(
+  language: string,
+  choices: string[],
+  docs: SourceDocument[],
+  totalChars = DEFAULT_PROMPT_CHARS,
+): { prompt: string; excerpted: Set<string> } {
   const notice = docs.filter((d) => d.kind === 'notice');
   const noticeChars = notice.reduce((n, d) => n + Math.min(d.text.length, 2000), 0);
   const policies = docs.length - notice.length;
   const perPolicy = policies > 0 ? Math.max(2000, Math.floor((totalChars - noticeChars) / policies)) : totalChars;
+  const excerpted = new Set<string>();
   const parts = docs.map((d) => {
     const passages = selectPassages(d.text, d.kind === 'notice' ? 2000 : perPolicy);
+    if (passages.map((p) => p.text.length).reduce((a, b) => a + b, 0) < d.text.length) excerpted.add(d.id);
     const body = passages.map((p) => p.text).join('\n[...]\n');
     return `<document id="${d.id}" url="${d.url}" kind="${d.kind}">\n${body}\n</document>`;
   });
-  return `Language for the reply: ${language}\nChoices the page offers: ${JSON.stringify(choices)}\n\n${parts.join('\n\n')}`;
+  return { prompt: `Language for the reply: ${language}\nChoices the page offers: ${JSON.stringify(choices)}\n\n${parts.join('\n\n')}`, excerpted };
 }

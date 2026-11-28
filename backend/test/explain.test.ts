@@ -99,3 +99,14 @@ test('question and status names are matched without regard to case', async () =>
   const ex = await new ExplainService({ llm: llmReturning(shouty), fetcher: fetcher() }).explainOnce(req(['https://x.test/p']));
   assert.ok(ex.findings.every((f) => f.status === 'stated'));
 });
+
+test('long documents: an absent answer is worded as not found in the parts read', async () => {
+  const long = 'Filler about our history and offices. '.repeat(900) + 'We keep your selfie for 30 days.';
+  const longFetcher: PolicyFetcher = { fetch: async (url) => ({ ok: true, text: long, finalUrl: url }) };
+  const ex = await new ExplainService({ llm: llmReturning({ summary: 'x', findings: [], openQuestions: [] }), fetcher: longFetcher, promptChars: 4000 }).explainOnce(
+    req(['https://x.test/long']),
+  );
+  assert.ok(ex.sources.some((s) => s.excerpted));
+  assert.ok(ex.findings.every((f) => f.answer.startsWith('We did not find this in the parts of the documents we read')));
+  assert.ok(ex.openQuestions.every((q) => q.startsWith('We did not find this in the parts we read')));
+});

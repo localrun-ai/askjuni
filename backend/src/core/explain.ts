@@ -13,7 +13,7 @@ import {
   type FindingStatus,
   type SourceDocument,
 } from './types.ts';
-import { BANNED_REASSURANCE, CLEAN_RESULT, scopeLabel } from './wording.ts';
+import { BANNED_REASSURANCE, CLEAN_RESULT, EXCERPT_NOTE, scopeLabel } from './wording.ts';
 
 const MAX_LINKS = 5;
 const MAX_NOTICE_CHARS = 8_000;
@@ -112,19 +112,18 @@ export class ExplainService {
     }
 
     let raw: unknown;
+    let excerpted = new Set<string>();
     try {
-      raw = await this.deps.llm.completeJson({
-        system: SYSTEM_PROMPT,
-        user: buildUserPrompt(req.language, req.notice.choices, docs, this.deps.promptChars),
-        signal,
-      });
+      const built = buildUserPrompt(req.language, req.notice.choices, docs, this.deps.promptChars);
+      excerpted = built.excerpted;
+      raw = await this.deps.llm.completeJson({ system: SYSTEM_PROMPT, user: built.prompt, signal });
     } catch (e) {
       if (signal?.aborted) yield { type: 'failed', code: 'cancelled', message: 'Cancelled.' };
       else yield { type: 'failed', code: 'model-error', message: e instanceof Error ? e.message : String(e) };
       return;
     }
 
-    const explanation = assemble(raw, req, docs, unread, discovered);
+    const explanation = assemble(raw, req, docs, unread, discovered, excerpted);
     if (cacheKey) await this.deps.store!.put(cacheKey, JSON.stringify(explanation));
     yield { type: 'completed', explanation };
   }
@@ -159,7 +158,7 @@ function provisional(req: ExplainRequest, docs: SourceDocument[], unread: Explan
   };
 }
 
-function assemble(raw: unknown, req: ExplainRequest, docs: SourceDocument[], unread: Explanation['unreadLinks'], discovered: Set<string> = new Set()): Explanation {
+function assemble(raw: unknown, req: ExplainRequest, docs: SourceDocument[], unread: Explanation['unreadLinks'], discovered: Set<string> = new Set(), excerpted: Set<string> = new Set()): Explanation {
   const byId = new Map(docs.map((d) => [d.id, d]));
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const rawFindings = Array.isArray(obj.findings) ? obj.findings : [];
@@ -171,8 +170,8 @@ function assemble(raw: unknown, req: ExplainRequest, docs: SourceDocument[], unr
       | Record<string, unknown>
       | undefined;
     if (!f) {
-      findings.push({ question: q, status: 'not-addressed', answer: '', citations: [] });
-      open.push(`The documents we read do not address: ${q}.`);
+      findings.push({ question: q, status: 'not-addressed', answer: excerpted.size > 0 ? 'We did not find this in the parts of the documents we read.' : '', citations: [] });
+      open.push(excerpted.size > 0 ? `We did not find this in the parts we read: ${q}.` : `The documents we read do not address: ${q}.`);
       continue;
     }
     const wanted = String(f.status).trim().toLowerCase() as FindingStatus;
@@ -184,7 +183,13 @@ function assemble(raw: unknown, req: ExplainRequest, docs: SourceDocument[], unr
       status = 'unclear';
       open.push(`We could not verify a quote for: ${q}.`);
     }
-    findings.push({ question: q, status, answer: typeof f.answer === 'string' ? f.answer : '', citations: cites });
+    let answer = typeof f.answer === 'string' ? f.answer : '';
+    if (status === 'not-addressed' && excerpted.size > 0) {
+      // The model saw excerpts of long documents, so "absent" can only mean "not found in what it was shown".
+      answer = `We did not find this in the parts of the documents we read. ${answer}`.trim();
+      open.push(`We did not find this in the parts we read: ${q}.`);
+    }
+    findings.push({ question: q, status, answer, citations: cites });
   }
 
   const gaps = findings.some((f) => f.status !== 'stated') || open.length > 0;
@@ -192,13 +197,13 @@ function assemble(raw: unknown, req: ExplainRequest, docs: SourceDocument[], unr
   if (!summary || BANNED_REASSURANCE.test(summary)) {
     summary = `${scopeLabel(docs.length > 1 ? 'notice-and-policies' : 'notice-only')}. Read the findings and the open questions below.`;
   }
-  if (!gaps) summary = `${summary} ${CLEAN_RESULT}`;
+  if (!gaps) summary = `${summary} ${CLEAN_RESULT}${excerpted.size > 0 ? ` ${EXCERPT_NOTE}` : ''}`;
 
   return {
     summary,
     findings,
     openQuestions: [...new Set(open)],
-    sources: docs.map(({ id, url, kind }) => ({ id, url, kind, ...(discovered.has(url) ? { discovered: true } : {}) })),
+    sources: docs.map(({ id, url, kind }) => ({ id, url, kind, ...(discovered.has(url) ? { discovered: true } : {}), ...(excerpted.has(id) ? { excerpted: true } : {}) })),
     unreadLinks: unread,
     scope: docs.length > 1 ? 'notice-and-policies' : 'notice-only',
     language: req.language,

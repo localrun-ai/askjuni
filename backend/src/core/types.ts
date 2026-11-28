@@ -50,7 +50,7 @@ export interface Explanation {
   /** Questions the documents leave unanswered, always shown. An empty list is a result in itself. */
   openQuestions: string[];
   /** What was actually read, and what could not be read. */
-  sources: { id: string; url: string; kind: SourceDocument['kind']; discovered?: boolean }[];
+  sources: { id: string; url: string; kind: SourceDocument['kind']; discovered?: boolean; excerpted?: boolean }[];
   unreadLinks: { url: string; reason: string }[];
   scope: Scope;
   language: string;

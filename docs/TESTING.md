@@ -29,4 +29,9 @@ For each finding marked "stated", open the cited source and confirm the quote sa
 | app.dataannotation.tech privacy policy (53k characters) | `--policy` | Citations verify after fixing quote matching |
 | outlier.ai | `--site` | Found privacy, cookies and terms pages, citations verify |
 
+| toloka.ai | `--site` | Found privacy notice and terms, a wrong `/security` page also picked |
+| surgehq.ai | `--site` | Found privacy (on a sibling subdomain), cookie and terms pages. Showed that "absent" claims from excerpts need wording as "not found in the parts we read" (fixed) |
+| withpersona.com, remotasks.com | `--site` | HTTP 403 for automated fetches. Reported as unread, not worked around |
+| stuff.co.nz, kaggle.com | `--site` | Empty text, pages need JavaScript rendering. Needs a headless renderer behind `PolicyFetcher` (`~/proj/stack` has `renderd`) |
+
 Add each new site here with what went wrong, so fixes are tied to real cases.
