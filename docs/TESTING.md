@@ -35,3 +35,14 @@ For each finding marked "stated", open the cited source and confirm the quote sa
 | stuff.co.nz, kaggle.com | `--site` | Empty text, pages need JavaScript rendering. Needs a headless renderer behind `PolicyFetcher` (`~/proj/stack` has `renderd`) |
 
 Add each new site here with what went wrong, so fixes are tied to real cases.
+
+## Try the extension
+
+```
+cd backend && npm start                       # API on 127.0.0.1:4330, with the ASKJUNI_LLM_* variables set
+cd extension && npm install && npm run build
+```
+
+In Chrome open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick `extension/dist`. On a page with a consent prompt, click the AskJuni toolbar icon. If no prompt is found, or several are, the overlay asks you to pick one or paste its wording.
+
+`npm test` in `extension/` checks prompt detection, including that input values never leave the page. `npm run build -- --test-host <url pattern>` builds `dist-test` with one extra host permission, so a browser automation test can run the content script without a toolbar click. This was used to check the full path in a real Chromium on 2026-11-28.
