@@ -20,3 +20,12 @@ test('bad input is refused with a plain message', () => {
     assert.throws(() => requestFromUrl(bad, 'en'), (e: ExplainError) => e.code === 'invalid-request', bad);
   }
 });
+
+import { buildUserPrompt } from '../src/core/prompt.ts';
+
+test('a site request tells the model there is no consent prompt', () => {
+  const doc = { id: 'notice', url: 'n', kind: 'notice' as const, text: 'x', fetchedAt: '' };
+  assert.equal(requestFromUrl('example.com', 'en').notice.kind, 'site');
+  assert.match(buildUserPrompt('en', [], [doc], 1000, true).prompt, /no consent prompt in this request/);
+  assert.match(buildUserPrompt('en', ['Accept'], [doc], 1000, false).prompt, /Choices the page offers: \["Accept"\]/);
+});

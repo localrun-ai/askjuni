@@ -41,3 +41,34 @@ test('unknown providers fail at construction', () => {
 test('reasoning blocks before the JSON are ignored', () => {
   assert.deepEqual(parseJsonReply('<think>let me think {not json}</think>\n{"a":4}'), { a: 4 });
 });
+
+test('any model name is accepted, and the client id names provider and model', () => {
+  const c = new SchemaLLMClient({ provider: 'claude', model: 'some-future-model', apiKey: 'k' });
+  assert.equal(c.id, 'claude:some-future-model');
+});
+
+test('a 402 says to check the account credit', async () => {
+  const fake = (async () => new Response('{"message":"x"}', { status: 402 })) as unknown as typeof fetch;
+  const c = new SchemaLLMClient({ provider: 'mistral', apiKey: 'k' }, fake);
+  await assert.rejects(c.completeJson({ system: 's', user: 'u' }), /payment required/);
+});
+
+test('a provider that rejects temperature gets a second try without it', async () => {
+  const bodies: any[] = [];
+  const fake = (async (_u: string, init: any) => {
+    const b = JSON.parse(init.body);
+    bodies.push(b);
+    if ('temperature' in b) return new Response(JSON.stringify({ error: { type: 'invalid_request_error', message: '`temperature` is deprecated for this model.' } }), { status: 400 });
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: '{"ok":1}' }] }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const c = new SchemaLLMClient({ provider: 'claude', apiKey: 'k', model: 'new-model' }, fake);
+  assert.deepEqual(await c.completeJson({ system: 's', user: 'u' }), { ok: 1 });
+  assert.equal(bodies.length, 2);
+  assert.ok(!('temperature' in bodies[1]));
+});
+
+test('text is picked from the right block when a reply starts with a thinking block', async () => {
+  const fake = (async () => new Response(JSON.stringify({ content: [{ type: 'thinking', thinking: 'hmm' }, { type: 'text', text: '{"ok":2}' }] }), { status: 200 })) as unknown as typeof fetch;
+  const c = new SchemaLLMClient({ provider: 'claude', apiKey: 'k' }, fake);
+  assert.deepEqual(await c.completeJson({ system: 's', user: 'u' }), { ok: 2 });
+});

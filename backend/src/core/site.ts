@@ -22,6 +22,6 @@ export function requestFromUrl(input: string, language: string): ExplainRequest 
   if (!u.hostname.includes('.') || u.hostname.endsWith('.local') || u.hostname.endsWith('.internal')) throw new ExplainError('invalid-request', 'That does not look like a public website address.');
   u.hash = '';
   const url = u.toString();
-  if (POLICY_PATH.test(u.pathname)) return { notice: { text: `Policy page ${url}`, choices: [], policyLinks: [url] }, language };
-  return { notice: { text: `Privacy and cookie pages of ${u.hostname}`, choices: [], policyLinks: [], pageUrl: url }, language };
+  if (POLICY_PATH.test(u.pathname)) return { notice: { text: `Policy page ${url}`, choices: [], policyLinks: [url], kind: 'site' }, language };
+  return { notice: { text: `Privacy and cookie pages of ${u.hostname}`, choices: [], policyLinks: [], pageUrl: url, kind: 'site' }, language };
 }

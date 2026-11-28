@@ -9,6 +9,8 @@ export interface ConsentNotice {
   choices: string[];
   policyLinks: string[];
   pageUrl?: string;
+  /** "site" when there is no consent prompt, only a site's pages to read (the website's address check). */
+  kind?: 'prompt' | 'site';
 }
 
 export interface ExplainRequest {

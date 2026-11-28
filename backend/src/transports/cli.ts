@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { HttpPolicyFetcher } from '../adapters/http-fetcher.ts';
 import { MemoryStore } from '../adapters/memory-store.ts';
 import { ExplainService } from '../core/explain.ts';
+import { requestFromUrl } from '../core/site.ts';
 import type { ExplainRequest } from '../core/types.ts';
 import { SchemaLLMClient, llmConfigFromEnv } from '../llm/client.ts';
 
@@ -14,10 +15,8 @@ if (!mode) {
 }
 const language = process.env.ASKJUNI_LANGUAGE ?? 'en';
 let req: ExplainRequest;
-if (mode === '--policy' && arg) {
-  req = { notice: { text: `Policy page ${arg}`, choices: [], policyLinks: [arg] }, language };
-} else if (mode === '--site' && arg) {
-  req = { notice: { text: `Consent notice on ${arg} (text not captured)`, choices: [], policyLinks: [], pageUrl: arg }, language };
+if ((mode === '--policy' || mode === '--site') && arg) {
+  req = requestFromUrl(arg, language);
 } else {
   req = JSON.parse(readFileSync(mode === '-' ? 0 : mode, 'utf8')) as ExplainRequest;
 }

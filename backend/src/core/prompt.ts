@@ -2,7 +2,7 @@ import { selectPassages } from './passages.ts';
 import { QUESTIONS, type SourceDocument } from './types.ts';
 
 /** Bump when the prompt or output shape changes, so cached explanations are not reused across versions. */
-export const ANALYSIS_VERSION = '4';
+export const ANALYSIS_VERSION = '5';
 
 /** Total characters of document text per request. Small default suits local models; raise it for large-context models. */
 export const DEFAULT_PROMPT_CHARS = 12_000;
@@ -30,6 +30,7 @@ export function buildUserPrompt(
   choices: string[],
   docs: SourceDocument[],
   totalChars = DEFAULT_PROMPT_CHARS,
+  siteOnly = false,
 ): { prompt: string; excerpted: Set<string> } {
   const notice = docs.filter((d) => d.kind === 'notice');
   const noticeChars = notice.reduce((n, d) => n + Math.min(d.text.length, 2000), 0);
@@ -42,5 +43,8 @@ export function buildUserPrompt(
     const body = passages.map((p) => p.text).join('\n[...]\n');
     return `<document id="${d.id}" url="${d.url}" kind="${d.kind}">\n${body}\n</document>`;
   });
-  return { prompt: `Language for the reply: ${language}\nChoices the page offers: ${JSON.stringify(choices)}\n\n${parts.join('\n\n')}`, excerpted };
+  const context = siteOnly
+    ? 'There is no consent prompt in this request. Only the site\'s own pages are given. Do not mention a missing notice or missing buttons, and do not list them as open questions.'
+    : `Choices the page offers: ${JSON.stringify(choices)}`;
+  return { prompt: `Language for the reply: ${language}\n${context}\n\n${parts.join('\n\n')}`, excerpted };
 }

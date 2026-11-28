@@ -128,3 +128,14 @@ test('long documents: an absent answer is worded as not found in the parts read'
   assert.ok(ex.findings.every((f) => f.answer.startsWith('We did not find this in the parts we read')));
   assert.ok(ex.openQuestions.every((q) => q.startsWith('We did not find this in the parts we read')));
 });
+
+test('the cache never serves one model\'s answer as another model\'s', async () => {
+  const calls = { n: 0 };
+  const store = new MemoryStore();
+  const mk = (id: string) => new ExplainService({ llm: { id, completeJson: async () => { calls.n++; return full('keep your selfie'); } }, fetcher: fetcher(), store });
+  await mk('local:a').explainOnce(req(['https://x.test/p']));
+  await mk('local:a').explainOnce(req(['https://x.test/p']));
+  assert.equal(calls.n, 1);
+  await mk('claude:b').explainOnce(req(['https://x.test/p']));
+  assert.equal(calls.n, 2);
+});

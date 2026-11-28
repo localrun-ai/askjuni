@@ -2,6 +2,8 @@ import type { PageLink } from './discover.ts';
 
 /** The only thing the core needs from a language model. Providers live behind it in src/llm. */
 export interface LLMClient {
+  /** Optional name of the provider and model. It is part of the cache key. */
+  readonly id?: string;
   /** Returns the model's JSON reply. Implementations handle provider formats, retries and parsing. */
   completeJson(input: {
     system: string;

@@ -118,7 +118,7 @@ export class ExplainService {
     }
 
     // The key covers the exact policy text that was read, so a changed policy never returns an old explanation.
-    const cacheKey = this.deps.store ? cacheKeyFor(req, docs) : undefined;
+    const cacheKey = this.deps.store ? cacheKeyFor(req, docs, this.deps.llm.id) : undefined;
     if (cacheKey) {
       const hit = await this.deps.store!.get(cacheKey).catch(() => undefined);
       if (hit) {
@@ -130,7 +130,7 @@ export class ExplainService {
     let raw: unknown;
     let excerpted = new Set<string>();
     try {
-      const built = buildUserPrompt(req.language, req.notice.choices, docs, this.deps.promptChars);
+      const built = buildUserPrompt(req.language, req.notice.choices, docs, this.deps.promptChars, req.notice.kind === 'site');
       excerpted = built.excerpted;
       raw = await this.deps.llm.completeJson({ system: SYSTEM_PROMPT, user: built.prompt, signal });
     } catch (e) {
@@ -241,8 +241,8 @@ export function hashText(text: string): string {
   return createHash('sha256').update(text).digest('hex');
 }
 
-function cacheKeyFor(req: ExplainRequest, docs: SourceDocument[]): string {
+function cacheKeyFor(req: ExplainRequest, docs: SourceDocument[], llmId = ''): string {
   const h = createHash('sha256');
-  h.update(JSON.stringify([ANALYSIS_VERSION, req.language, req.notice.text, req.notice.choices, docs.filter((d) => d.kind === 'policy').map((d) => hashText(d.text)).sort()]));
+  h.update(JSON.stringify([ANALYSIS_VERSION, llmId, req.language, req.notice.text, req.notice.choices, docs.filter((d) => d.kind === 'policy').map((d) => hashText(d.text)).sort()]));
   return `explain:${h.digest('hex')}`;
 }
