@@ -15,6 +15,7 @@ const CONSENT_WORDS = /(cookie|consent|gdpr|privacy|personal (data|information)|
 const CONTAINER_HINT = /(cookie|consent|gdpr|privacy|banner|modal|dialog|popup|cmp|onetrust|didomi|usercentrics|cybot)/i;
 const POLICY_LINK = /(privacy|cookie|terms|data[- ]protection|datenschutz|confidentialit)/i;
 const MAX_TEXT = 4000;
+const MIN_PROSE = 40;
 
 export const defaultVisible: VisibleFn = (el) => {
   const win = el.ownerDocument.defaultView;
@@ -79,6 +80,9 @@ export function findNotices(doc: Document, isVisible: VisibleFn = defaultVisible
     if (text.length < 30 || !CONSENT_WORDS.test(text)) return;
     const choices = choicesOf(el);
     if (choices.length === 0) return;
+    // A button group is not a notice: after removing the choice labels there must be a sentence left.
+    const prose = choices.reduce((t, c) => t.split(c).join(' '), text).replace(/\s+/g, ' ').trim();
+    if (prose.length < MIN_PROSE) return;
     found.push({ el, cand: { label: text.slice(0, 80), text, choices, policyLinks: linksOf(el, base) } });
   });
   // Keep the innermost container: drop one that merely wraps another with the same choices.

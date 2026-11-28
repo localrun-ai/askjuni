@@ -48,3 +48,16 @@ test('SSE parser handles split chunks', () => {
   assert.deepEqual(p.push('\nevent: b\ndata: {"y":2}\n\nda'), [{ x: 1 }, { y: 2 }]);
   assert.deepEqual(p.push('ta: {"z":3}\n\n'), [{ z: 3 }]);
 });
+
+test('a button group inside a banner is not a second prompt (outlier.ai layout)', () => {
+  const html = `
+  <div class="cookie-consent-banner">
+    <p>This website uses cookies and similar technologies to ensure functionality, evaluate website usage, and to serve marketing content. Visit our <a class="link" href="/legal/cookies-policy">Cookie Policy</a> and <a href="/legal/privacy-policy">Privacy Policy</a> for more information.</p>
+    <div class="cookie-buttons"><button>Cookie Preferences</button><button>Reject Cookies</button><button>Accept Cookies</button></div>
+  </div>`;
+  const found = findNotices(page(html), always);
+  assert.equal(found.length, 1);
+  assert.match(found[0].text, /This website uses cookies/);
+  assert.deepEqual(found[0].choices, ['Cookie Preferences', 'Reject Cookies', 'Accept Cookies']);
+  assert.equal(found[0].policyLinks.length, 2);
+});
