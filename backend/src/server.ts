@@ -1,5 +1,5 @@
-import { HttpPolicyFetcher } from './adapters/http-fetcher.ts';
 import { MemoryStore } from './adapters/memory-store.ts';
+import { policyFetcherFromEnv } from './adapters/render-fetcher.ts';
 import { PgPolicyArchive, PgReportStore, createPool, pruneReports } from './adapters/postgres.ts';
 import { TieredStore, connectRedis } from './adapters/redis.ts';
 import { ExplainService } from './core/explain.ts';
@@ -32,10 +32,13 @@ if (process.env.ASKJUNI_DATABASE_URL) {
 
 const llm = new SchemaLLMClient(llmConfigFromEnv());
 console.log(`Model: ${llm.id}`); // names the provider and model only, never a key
+// Pages that need JavaScript are read by an optional headless browser renderer (for example renderd).
+const { fetcher, renderer } = policyFetcherFromEnv();
+console.log(`Renderer: ${renderer ? renderer.url : 'off'}`);
 const service = new ExplainService({
   promptChars: process.env.ASKJUNI_PROMPT_CHARS ? Number(process.env.ASKJUNI_PROMPT_CHARS) : undefined,
   llm,
-  fetcher: new HttpPolicyFetcher(),
+  fetcher,
   store,
   archive,
 });

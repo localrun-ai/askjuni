@@ -29,6 +29,14 @@ extension / CLI / REST / MCP / A2A / WebSocket      transports (src/transports)
 
 `ASKJUNI_LLM_PROVIDER` (`openai`, `claude`, `deepseek`, `mistral`, `openai-compatible`), `ASKJUNI_LLM_MODEL`, `ASKJUNI_LLM_API_KEY`, `ASKJUNI_LLM_ENDPOINT` (openai-compatible only), `ASKJUNI_LLM_MAX_TOKENS`.
 
+## Reading pages
+
+- Pages are read as plain HTML first, which takes well under a second for a whole site. Policy pages are fetched at the same time.
+- A page that comes back with almost no text (under 800 characters, usually a JavaScript shell) gets a second read by a headless browser renderer, which takes a few seconds per page. Set `ASKJUNI_RENDER_URL` and `ASKJUNI_RENDER_TOKEN` to turn it on. Any service that answers `POST /v1/render` with `{"pages":[{"url","text"}]}` works, for example renderd. Without it, such pages are reported as read but nearly empty.
+- A page that refuses the read (403, 404, a private address) is never retried in a browser. A site that blocks automated reads stays unread.
+- When a home page shows no policy links, `/privacy` and then `/privacy-policy` are tried. A guessed page is used only if it differs from the home page and talks about personal data.
+- Almost all of the time of a first check is the model, not reading the pages.
+
 ## Storage
 
 - **Postgres** (`migrations/`, run with `npm run migrate` in `backend/`) holds public policy text once per distinct content (deduplicated by hash), a timeline of every observation of each policy URL, and the finished reports as JSONB. UTF8 end to end.
@@ -43,5 +51,5 @@ extension / CLI / REST / MCP / A2A / WebSocket      transports (src/transports)
 1. More real notices, with every claim checked against the source text (see `docs/TESTING.md`).
 2. Policy monitoring: a jobs table and a scheduled refresh that compares versions.
 3. MCP, then A2A, then WebSocket, as sibling transports.
-4. A stronger crawler behind `PolicyFetcher`, including rendering for pages that need JavaScript.
+4. A stronger crawler behind `PolicyFetcher` for scheduled refreshes (robots rules, ETag and Last-Modified). Rendering for JavaScript pages is done.
 5. The report page on the website, and the jurisdiction context.

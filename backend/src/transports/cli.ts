@@ -1,7 +1,7 @@
 // Transport: command line. Reads a notice as JSON from a file or stdin and prints the events.
 // Other transports (REST, MCP, A2A, WebSocket) are siblings of this file and call the same ExplainService.
 import { readFileSync } from 'node:fs';
-import { HttpPolicyFetcher } from '../adapters/http-fetcher.ts';
+import { policyFetcherFromEnv } from '../adapters/render-fetcher.ts';
 import { MemoryStore } from '../adapters/memory-store.ts';
 import { ExplainService } from '../core/explain.ts';
 import { requestFromUrl } from '../core/site.ts';
@@ -20,7 +20,7 @@ if ((mode === '--policy' || mode === '--site') && arg) {
 } else {
   req = JSON.parse(readFileSync(mode === '-' ? 0 : mode, 'utf8')) as ExplainRequest;
 }
-const service = new ExplainService({ promptChars: process.env.ASKJUNI_PROMPT_CHARS ? Number(process.env.ASKJUNI_PROMPT_CHARS) : undefined, llm: new SchemaLLMClient(llmConfigFromEnv()), fetcher: new HttpPolicyFetcher(), store: new MemoryStore() });
+const service = new ExplainService({ promptChars: process.env.ASKJUNI_PROMPT_CHARS ? Number(process.env.ASKJUNI_PROMPT_CHARS) : undefined, llm: new SchemaLLMClient(llmConfigFromEnv()), fetcher: policyFetcherFromEnv().fetcher, store: new MemoryStore() });
 
 for await (const event of service.explain(req)) {
   console.log(JSON.stringify(event, null, 2));

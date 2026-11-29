@@ -5,6 +5,17 @@ export interface PageLink {
 
 const WANTED = /(privacy|cookie|data[- ]protection|terms|datenschutz|confidentialit|politique de confidentialit)/i;
 
+/** Usual privacy addresses, tried in order only when a home page shows no policy links (often a JavaScript page). */
+export const GUESSED_PRIVACY_PATHS = ['/privacy', '/privacy-policy'];
+
+/**
+ * A guessed address must really be a privacy policy: not the home page again (many sites answer every path with it)
+ * and talking about personal data. English and German wording for now.
+ */
+export function looksLikePrivacyPolicy(text: string, homeText: string): boolean {
+  return text.trim() !== homeText.trim() && /personal (data|information)|personenbezogene/i.test(text);
+}
+
 /** Picks likely policy links from a page, same site only, privacy first. Labelled "general site information" upstream. */
 export function pickPolicyLinks(base: string, links: PageLink[], max = 3): string[] {
   let host: string;

@@ -139,3 +139,62 @@ test('the cache never serves one model\'s answer as another model\'s', async () 
   await mk('claude:b').explainOnce(req(['https://x.test/p']));
   assert.equal(calls.n, 2);
 });
+
+const siteReq = (): ExplainRequest => ({ notice: { text: 'Privacy and cookie pages of js.test', choices: [], policyLinks: [], pageUrl: 'https://js.test/', kind: 'site' }, language: 'en' });
+const PRIVACY = 'We collect personal information such as your email. We keep your selfie for 30 days.';
+
+test('a home page with no policy links: the usual privacy address is tried and labelled as found by us', async () => {
+  const asked: string[] = [];
+  const f: PolicyFetcher = {
+    async fetch(url) {
+      asked.push(url);
+      if (url === 'https://js.test/') return { ok: true, text: 'Loading...', finalUrl: url, links: [] };
+      if (url === 'https://js.test/privacy') return { ok: true, text: PRIVACY, finalUrl: url };
+      return { ok: false, reason: 'HTTP 404' };
+    },
+  };
+  const ex = await new ExplainService({ llm: llmReturning(full('keep your selfie for 30 days')), fetcher: f }).explainOnce(siteReq());
+  assert.deepEqual(asked, ['https://js.test/', 'https://js.test/privacy']); // fetched once, reused
+  assert.deepEqual(ex.sources.filter((s) => s.kind === 'policy').map((s) => [s.url, s.discovered]), [['https://js.test/privacy', true]]);
+  assert.deepEqual(ex.unreadLinks, []);
+});
+
+test('a guessed address that only repeats the home page, or is not about personal data, is not used', async () => {
+  const home = 'Welcome. We build things. Privacy | Terms';
+  for (const guessed of [home, 'Our privacy promise: we are great.']) {
+    const asked: string[] = [];
+    const f: PolicyFetcher = {
+      async fetch(url) {
+        asked.push(url);
+        return { ok: true, text: url === 'https://js.test/' ? home : guessed, finalUrl: url, links: [] };
+      },
+    };
+    const ex = await new ExplainService({ llm: llmReturning({ summary: 'x', findings: NONE, openQuestions: [] }), fetcher: f }).explainOnce(siteReq());
+    assert.deepEqual(asked, ['https://js.test/', 'https://js.test/privacy', 'https://js.test/privacy-policy']);
+    assert.ok(ex.sources.every((s) => s.kind !== 'policy'));
+    assert.deepEqual(ex.unreadLinks, []);
+  }
+});
+
+test('policy pages are fetched at the same time and still reported in order', async () => {
+  let inFlight = 0;
+  let most = 0;
+  const f: PolicyFetcher = {
+    async fetch(url) {
+      inFlight++;
+      most = Math.max(most, inFlight);
+      await new Promise((r) => setTimeout(r, url.endsWith('/a') ? 30 : 5));
+      inFlight--;
+      return { ok: true, text: POLICY, finalUrl: url };
+    },
+  };
+  const events = await collect(new ExplainService({ llm: llmReturning(full('keep your selfie for 30 days')), fetcher: f }).explain(req(['https://x.test/a', 'https://x.test/b', 'https://x.test/c'])));
+  assert.equal(most, 3);
+  assert.deepEqual(events.filter((e) => e.type === 'policy').map((e) => (e as { url: string }).url), ['https://x.test/a', 'https://x.test/b', 'https://x.test/c']);
+});
+
+test('a fetcher that throws is reported as an unread page, not a crash', async () => {
+  const f: PolicyFetcher = { fetch: async () => { throw new Error('boom'); } };
+  const ex = await new ExplainService({ llm: llmReturning({ summary: 'x', findings: NONE, openQuestions: [] }), fetcher: f }).explainOnce(req(['https://x.test/p']));
+  assert.deepEqual(ex.unreadLinks, [{ url: 'https://x.test/p', reason: 'boom' }]);
+});

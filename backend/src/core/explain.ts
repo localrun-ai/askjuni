@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
 import { citationHolds } from './citations.ts';
-import { pickPolicyLinks } from './discover.ts';
+import { GUESSED_PRIVACY_PATHS, looksLikePrivacyPolicy, pickPolicyLinks } from './discover.ts';
 import { ANALYSIS_VERSION, SYSTEM_PROMPT, buildUserPrompt } from './prompt.ts';
 import type { Clock, LLMClient, PolicyArchive, PolicyFetcher, ReportStore } from './ports.ts';
+
+type FetchResult = Awaited<ReturnType<PolicyFetcher['fetch']>>;
 import {
   QUESTIONS,
   type ErrorCode,
@@ -87,25 +89,44 @@ export class ExplainService {
     let links = [...new Set(req.notice.policyLinks)].slice(0, MAX_LINKS);
     const discovered = new Set<string>();
     const unread: Explanation['unreadLinks'] = [];
+    const prefetched = new Map<string, FetchResult>();
     if (links.length === 0 && req.notice.pageUrl && /^https?:/i.test(req.notice.pageUrl)) {
       // No links on the notice: look for the site's own policy pages and label them as general site information.
       const page = await this.deps.fetcher.fetch(req.notice.pageUrl, signal);
-      if (page.ok && page.links) {
-        links = pickPolicyLinks(page.finalUrl, page.links, 3);
-        links.forEach((l) => discovered.add(l));
+      if (page.ok && page.links) links = pickPolicyLinks(page.finalUrl, page.links, 3);
+      if (page.ok && links.length === 0) {
+        // No policy links in the page (often one built by JavaScript): try the usual privacy addresses.
+        for (const path of GUESSED_PRIVACY_PATHS) {
+          if (signal?.aborted) break;
+          const url = new URL(path, page.finalUrl).toString();
+          const res = await this.deps.fetcher.fetch(url, signal);
+          if (res.ok && looksLikePrivacyPolicy(res.text, page.text)) {
+            links = [url];
+            prefetched.set(url, res);
+            break;
+          }
+        }
       }
+      links.forEach((l) => discovered.add(l));
     }
     if (links.length > 0) {
       yield { type: 'provisional', explanation: provisional(req, [notice], []) };
     }
 
+    // All policy pages are fetched at once and reported in order, so the slowest page sets the wait, not the sum.
+    const pending = links.map(
+      (url): Promise<FetchResult> =>
+        prefetched.has(url)
+          ? Promise.resolve(prefetched.get(url)!)
+          : this.deps.fetcher.fetch(url, signal).catch((e) => ({ ok: false as const, reason: e instanceof Error ? e.message : 'fetch failed' })),
+    );
     const docs: SourceDocument[] = [notice];
-    for (const url of links) {
+    for (const [i, url] of links.entries()) {
       if (signal?.aborted) {
         yield { type: 'failed', code: 'cancelled', message: 'Cancelled.' };
         return;
       }
-      const res = await this.deps.fetcher.fetch(url, signal);
+      const res = await pending[i];
       if (res.ok) {
         docs.push({ id: `policy-${docs.length}`, url: res.finalUrl, kind: 'policy', text: res.text, fetchedAt: now });
         if (discovered.has(url)) discovered.add(res.finalUrl);

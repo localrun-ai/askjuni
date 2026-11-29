@@ -29,4 +29,5 @@ Only one provider runs at a time. To compare providers, keep one env file per pr
 
 - Rate limit per visitor address (read from `CF-Connecting-IP` only when the request comes from the local tunnel), and at most two analyses at once.
 - Pages are fetched only from public addresses. The check runs inside the connection itself, so a hostile DNS answer cannot redirect it to a private address.
+- The optional renderer (`ASKJUNI_RENDER_URL`, `ASKJUNI_RENDER_TOKEN`) runs page JavaScript, which is untrusted. Run it as its own service on loopback with its own egress checks, never inside the AskJuni process. On delphi it is renderd on `127.0.0.1:8790`; the start-up log line `Renderer:` shows whether it is on.
 - Reports are served for 90 days. Policy versions are kept.
