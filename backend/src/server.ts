@@ -1,6 +1,6 @@
 import { MemoryStore } from './adapters/memory-store.ts';
 import { CachedFetcher, DEFAULT_PAGE_TTL_SECONDS, MemoryKV } from './adapters/page-cache.ts';
-import { policyFetcherFromEnv } from './adapters/render-fetcher.ts';
+import { policyFetcherFromEnv } from './adapters/reader-fetcher.ts';
 import { PgPolicyArchive, PgReportStore, createPool, pruneReports } from './adapters/postgres.ts';
 import { TieredStore, connectRedis, type RedisClient } from './adapters/redis.ts';
 import { ExplainService } from './core/explain.ts';
@@ -35,9 +35,9 @@ if (process.env.ASKJUNI_DATABASE_URL) {
 
 const llm = new SchemaLLMClient(llmConfigFromEnv());
 console.log(`Model: ${llm.id}`); // names the provider and model only, never a key
-// Pages that need JavaScript are read by an optional headless browser renderer (for example renderd).
-const { fetcher: reader, renderer } = policyFetcherFromEnv();
-console.log(`Renderer: ${renderer ? renderer.url : 'off'}`);
+// Pages are read by the reader service (reader/) when it is set up, otherwise in-process.
+const { fetcher: reader, reader: readerConfig } = policyFetcherFromEnv();
+console.log(`Reader: ${readerConfig ? readerConfig.url : 'in-process'}`);
 // Pages read in the last few hours are reused, so a repeat check answers from the saved report straight away.
 const pageTtl = Number(process.env.ASKJUNI_PAGE_TTL_SECONDS ?? DEFAULT_PAGE_TTL_SECONDS);
 const fetcher = pageTtl > 0 ? new CachedFetcher(reader, redis ?? new MemoryKV(), pageTtl) : reader;

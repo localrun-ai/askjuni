@@ -59,3 +59,12 @@ test('the memory store drops the oldest entries when full', async () => {
   assert.equal(await kv.get('a'), null);
   assert.equal(await kv.get('c'), '3');
 });
+
+test('a discovery read is remembered apart from a plain read of the same page', async () => {
+  const inner = counting();
+  const f = new CachedFetcher(inner, new MemoryKV(), 60);
+  await f.fetch('https://a.test/');
+  await f.fetch('https://a.test/', undefined, { discover: true });
+  await f.fetch('https://a.test/', undefined, { discover: true });
+  assert.equal(inner.calls, 2);
+});

@@ -32,8 +32,8 @@ For each finding marked "stated", open the cited source and confirm the quote sa
 | toloka.ai | `--site` | Found privacy notice and terms, a wrong `/security` page also picked |
 | surgehq.ai | `--site` | Found privacy (on a sibling subdomain), cookie and terms pages. Showed that "absent" claims from excerpts need wording as "not found in the parts we read" (fixed) |
 | withpersona.com, remotasks.com | `--site` | HTTP 403 for automated fetches. Reported as unread, not worked around |
-| kaggle.com | `--site` | Home page has no policy links in its HTML. Now `/privacy` is guessed and read through the renderer (35,835 characters), citations verify, 43 s on local Qwen (2026-11-29) |
-| stuff.co.nz | `--site` | Still nothing: even rendered, its privacy page gives only 242 characters. Cause not checked yet (the renderer keeps to the page's own site and blocks other requests) |
+| kaggle.com | `--site` | Home page has no policy links in its HTML. The reader renders it and finds the cookies, privacy and terms links from the rendered page (2.5 s); before the reader, `/privacy` was guessed (2026-11-29) |
+| stuff.co.nz | `--site` | Works since the reader (2026-11-29): the rendered home page links its real policy pages under `/about-us/...`. The guessed `/privacy-policy` answers 410 Gone. First check 29.7 s, repeat 0.08 s |
 
 Add each new site here with what went wrong, so fixes are tied to real cases.
 

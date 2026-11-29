@@ -1,7 +1,7 @@
 // Transport: command line. Reads a notice as JSON from a file or stdin and prints the events.
 // Other transports (REST, MCP, A2A, WebSocket) are siblings of this file and call the same ExplainService.
 import { readFileSync } from 'node:fs';
-import { policyFetcherFromEnv } from '../adapters/render-fetcher.ts';
+import { policyFetcherFromEnv } from '../adapters/reader-fetcher.ts';
 import { MemoryStore } from '../adapters/memory-store.ts';
 import { ExplainService } from '../core/explain.ts';
 import { requestFromUrl } from '../core/site.ts';

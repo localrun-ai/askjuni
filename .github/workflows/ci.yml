@@ -82,3 +82,20 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+
+  reader:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: reader
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: reader/go.mod
+          cache-dependency-path: reader/go.sum
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go vet ./...
+      - run: go test -race ./...

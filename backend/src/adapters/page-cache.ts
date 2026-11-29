@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { PolicyFetcher } from '../core/ports.ts';
+import type { FetchOptions, PolicyFetcher } from '../core/ports.ts';
 
 type FetchResult = Awaited<ReturnType<PolicyFetcher['fetch']>>;
 
@@ -50,15 +50,16 @@ export class CachedFetcher implements PolicyFetcher {
     private readonly prefix = 'askjuni:page:',
   ) {}
 
-  async fetch(url: string, signal?: AbortSignal): Promise<FetchResult> {
-    const key = this.prefix + createHash('sha256').update(url).digest('hex');
+  async fetch(url: string, signal?: AbortSignal, opts?: FetchOptions): Promise<FetchResult> {
+    // A discovery read can carry extra links from the sitemap, so it is remembered apart from a plain read.
+    const key = this.prefix + createHash('sha256').update(`${opts?.discover ? 'discover ' : ''}${url}`).digest('hex');
     try {
       const hit = await this.kv.get(key);
       if (hit) return JSON.parse(hit) as FetchResult;
     } catch {
       /* read it again */
     }
-    const res = await this.inner.fetch(url, signal);
+    const res = await this.inner.fetch(url, signal, opts);
     if (res.ok) await this.kv.set(key, JSON.stringify(res), { EX: this.ttlSeconds }).catch(() => undefined);
     return res;
   }

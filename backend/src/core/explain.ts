@@ -95,7 +95,7 @@ export class ExplainService {
     const prefetched = new Map<string, FetchResult>();
     if (links.length === 0 && req.notice.pageUrl && /^https?:/i.test(req.notice.pageUrl)) {
       // No links on the notice: look for the site's own policy pages and label them as general site information.
-      const page = await this.deps.fetcher.fetch(req.notice.pageUrl, signal);
+      const page = await this.deps.fetcher.fetch(req.notice.pageUrl, signal, { discover: true });
       if (page.ok && page.links) links = pickPolicyLinks(page.finalUrl, page.links, 3);
       if (page.ok && links.length === 0) {
         // No policy links in the page (often one built by JavaScript): try the usual privacy addresses.

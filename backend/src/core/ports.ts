@@ -12,8 +12,13 @@ export interface LLMClient {
   }): Promise<unknown>;
 }
 
+export interface FetchOptions {
+  /** The page is a home page being searched for policy links: the reader may also look in the site's sitemap. */
+  discover?: boolean;
+}
+
 export interface PolicyFetcher {
-  fetch(url: string, signal?: AbortSignal): Promise<{ ok: true; text: string; finalUrl: string; links?: PageLink[] } | { ok: false; reason: string }>;
+  fetch(url: string, signal?: AbortSignal, opts?: FetchOptions): Promise<{ ok: true; text: string; finalUrl: string; links?: PageLink[] } | { ok: false; reason: string }>;
 }
 
 /** Durable store and cache for reports. Memory now; Postgres and Redis behind the same interface later. */
