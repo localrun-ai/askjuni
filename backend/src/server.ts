@@ -1,7 +1,8 @@
 import { MemoryStore } from './adapters/memory-store.ts';
+import { CachedFetcher, DEFAULT_PAGE_TTL_SECONDS, MemoryKV } from './adapters/page-cache.ts';
 import { policyFetcherFromEnv } from './adapters/render-fetcher.ts';
 import { PgPolicyArchive, PgReportStore, createPool, pruneReports } from './adapters/postgres.ts';
-import { TieredStore, connectRedis } from './adapters/redis.ts';
+import { TieredStore, connectRedis, type RedisClient } from './adapters/redis.ts';
 import { ExplainService } from './core/explain.ts';
 import type { PolicyArchive, ReportStore } from './core/ports.ts';
 import { SchemaLLMClient, llmConfigFromEnv } from './llm/client.ts';
@@ -10,6 +11,14 @@ import { fileURLToPath } from 'node:url';
 import { createRestServer } from './transports/rest.ts';
 
 // Storage is chosen by environment: nothing set means memory only (fine for trying it out).
+let redis: RedisClient | undefined;
+if (process.env.ASKJUNI_REDIS_URL) {
+  try {
+    redis = await connectRedis();
+  } catch {
+    console.warn('Redis is not reachable; keeping pages and reports without it.');
+  }
+}
 let store: ReportStore = new MemoryStore();
 let archive: PolicyArchive | undefined;
 if (process.env.ASKJUNI_DATABASE_URL) {
@@ -21,20 +30,17 @@ if (process.env.ASKJUNI_DATABASE_URL) {
   const prune = () => pruneReports(pool).then((n) => n && console.log(`Pruned ${n} expired report(s).`)).catch(() => undefined);
   void prune();
   setInterval(prune, 24 * 3600 * 1000).unref();
-  if (process.env.ASKJUNI_REDIS_URL) {
-    try {
-      store = new TieredStore(await connectRedis(), durable);
-    } catch {
-      console.warn('Redis is not reachable; using Postgres only.');
-    }
-  }
+  if (redis) store = new TieredStore(redis, durable);
 }
 
 const llm = new SchemaLLMClient(llmConfigFromEnv());
 console.log(`Model: ${llm.id}`); // names the provider and model only, never a key
 // Pages that need JavaScript are read by an optional headless browser renderer (for example renderd).
-const { fetcher, renderer } = policyFetcherFromEnv();
+const { fetcher: reader, renderer } = policyFetcherFromEnv();
 console.log(`Renderer: ${renderer ? renderer.url : 'off'}`);
+// Pages read in the last few hours are reused, so a repeat check answers from the saved report straight away.
+const pageTtl = Number(process.env.ASKJUNI_PAGE_TTL_SECONDS ?? DEFAULT_PAGE_TTL_SECONDS);
+const fetcher = pageTtl > 0 ? new CachedFetcher(reader, redis ?? new MemoryKV(), pageTtl) : reader;
 const service = new ExplainService({
   promptChars: process.env.ASKJUNI_PROMPT_CHARS ? Number(process.env.ASKJUNI_PROMPT_CHARS) : undefined,
   llm,

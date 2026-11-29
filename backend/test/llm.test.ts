@@ -72,3 +72,31 @@ test('text is picked from the right block when a reply starts with a thinking bl
   const c = new SchemaLLMClient({ provider: 'claude', apiKey: 'k' }, fake);
   assert.deepEqual(await c.completeJson({ system: 's', user: 'u' }), { ok: 2 });
 });
+
+const capture = (replies: Response[]) => {
+  const bodies: any[] = [];
+  const fake = (async (_u: string, init: any) => (bodies.push(JSON.parse(init.body)), replies.shift()!)) as unknown as typeof fetch;
+  return { bodies, fake };
+};
+const okReply = () => new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }), { status: 200 });
+const local = { provider: 'openai-compatible', endpoint: 'http://127.0.0.1:8080/v1/chat/completions' };
+
+test('local models answer without a thinking phase unless thinking is turned on', async () => {
+  const off = capture([okReply()]);
+  await new SchemaLLMClient(local, off.fake).completeJson({ system: 's', user: 'u' });
+  assert.deepEqual(off.bodies[0].chat_template_kwargs, { enable_thinking: false });
+  const on = capture([okReply()]);
+  await new SchemaLLMClient({ ...local, thinking: true }, on.fake).completeJson({ system: 's', user: 'u' });
+  assert.equal(on.bodies[0].chat_template_kwargs, undefined);
+  // Hosted providers never get the setting.
+  const hosted = capture([okReply()]);
+  await new SchemaLLMClient({ provider: 'openai', apiKey: 'k' }, hosted.fake).completeJson({ system: 's', user: 'u' });
+  assert.equal(hosted.bodies[0].chat_template_kwargs, undefined);
+});
+
+test('a server that rejects the template setting is asked again without it', async () => {
+  const c = capture([new Response(JSON.stringify({ error: { message: 'unknown field chat_template_kwargs' } }), { status: 400 }), okReply()]);
+  assert.deepEqual(await new SchemaLLMClient(local, c.fake).completeJson({ system: 's', user: 'u' }), { ok: true });
+  assert.equal(c.bodies.length, 2);
+  assert.equal(c.bodies[1].chat_template_kwargs, undefined);
+});

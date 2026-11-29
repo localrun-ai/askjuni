@@ -27,7 +27,7 @@ extension / CLI / REST / MCP / A2A / WebSocket      transports (src/transports)
 
 ## Configuration
 
-`ASKJUNI_LLM_PROVIDER` (`openai`, `claude`, `deepseek`, `mistral`, `openai-compatible`), `ASKJUNI_LLM_MODEL`, `ASKJUNI_LLM_API_KEY`, `ASKJUNI_LLM_ENDPOINT` (openai-compatible only), `ASKJUNI_LLM_MAX_TOKENS`.
+`ASKJUNI_LLM_PROVIDER` (`openai`, `claude`, `deepseek`, `mistral`, `openai-compatible`), `ASKJUNI_LLM_MODEL`, `ASKJUNI_LLM_API_KEY`, `ASKJUNI_LLM_ENDPOINT` (openai-compatible only), `ASKJUNI_LLM_MAX_TOKENS`, `ASKJUNI_LLM_THINKING` (openai-compatible only, off by default).
 
 ## Reading pages
 
@@ -35,7 +35,8 @@ extension / CLI / REST / MCP / A2A / WebSocket      transports (src/transports)
 - A page that comes back with almost no text (under 800 characters, usually a JavaScript shell) gets a second read by a headless browser renderer, which takes a few seconds per page. Set `ASKJUNI_RENDER_URL` and `ASKJUNI_RENDER_TOKEN` to turn it on. Any service that answers `POST /v1/render` with `{"pages":[{"url","text"}]}` works, for example renderd. Without it, such pages are reported as read but nearly empty.
 - A page that refuses the read (403, 404, a private address) is never retried in a browser. A site that blocks automated reads stays unread.
 - When a home page shows no policy links, `/privacy` and then `/privacy-policy` are tried. A guessed page is used only if it differs from the home page and talks about personal data.
-- Almost all of the time of a first check is the model, not reading the pages.
+- Pages that were read are reused for 6 hours (`ASKJUNI_PAGE_TTL_SECONDS`, 0 turns it off), in Redis when it is set up, otherwise in memory. A repeat check then answers from the saved report in under a tenth of a second. A policy that changes within that window is noticed on the first read after it.
+- Almost all of the time of a first check is the model, not reading the pages. Local models answer without a "thinking" phase (`ASKJUNI_LLM_THINKING=on` keeps it), which roughly halves the time with Qwen3 8B and gave answers that were as good or better in our checks.
 
 ## Storage
 

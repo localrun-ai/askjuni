@@ -15,6 +15,11 @@ export interface LLMConfig {
   /** Required for openai-compatible. Full chat completions URL, e.g. http://127.0.0.1:8080/v1/chat/completions */
   endpoint?: string;
   maxTokens?: number;
+  /**
+   * openai-compatible only. Models such as Qwen3 "think" before answering by default, which roughly doubles the
+   * time of a check without better answers here. Off unless set to true.
+   */
+  thinking?: boolean;
 }
 
 /** The usual variable name each vendor's own tools use. They are used when ASKJUNI_LLM_API_KEY is not set. */
@@ -28,6 +33,7 @@ export function llmConfigFromEnv(env: NodeJS.ProcessEnv = process.env): LLMConfi
     apiKey: env.ASKJUNI_LLM_API_KEY || (VENDOR_KEY[provider] ? env[VENDOR_KEY[provider]] : undefined),
     endpoint: env.ASKJUNI_LLM_ENDPOINT,
     maxTokens: env.ASKJUNI_LLM_MAX_TOKENS ? Number(env.ASKJUNI_LLM_MAX_TOKENS) : undefined,
+    thinking: /^(1|on|true|yes)$/i.test(env.ASKJUNI_LLM_THINKING ?? ''),
   };
 }
 
@@ -97,9 +103,11 @@ export class SchemaLLMClient implements LLMClient {
   }
 
   async completeJson(input: { system: string; user: string; signal?: AbortSignal }): Promise<unknown> {
-    // Some newer models reject a temperature setting. If a provider says so, try again without it.
+    // Some newer models reject a temperature setting, and some servers reject template settings. If a provider
+    // says so, try again without them.
     let withTemperature = true;
-    for (let attempt = 0; attempt < 2; attempt++) {
+    let withTemplateKwargs = this.cfg.provider === 'openai-compatible' && !this.cfg.thinking;
+    for (let attempt = 0; attempt < 3; attempt++) {
       const ctx = new GeneralContext(schemaFor(this.cfg));
       if (this.cfg.apiKey) ctx.setApiKey(this.cfg.apiKey);
       if (this.cfg.model) ctx.setModel(this.cfg.model);
@@ -111,6 +119,8 @@ export class SchemaLLMClient implements LLMClient {
         delete request.temperature;
         delete request.top_p;
       }
+      // llama.cpp and vLLM pass this to the chat template; Qwen3 then answers without a thinking phase.
+      if (withTemplateKwargs) request.chat_template_kwargs = { enable_thinking: false };
 
       const res = await this.fetchImpl(ctx.getEndpoint(), {
         method: 'POST',
@@ -130,6 +140,10 @@ export class SchemaLLMClient implements LLMClient {
       if (!detail || /failed to parse/i.test(detail)) detail = JSON.stringify(body).slice(0, 200);
       if (withTemperature && res.status === 400 && /temperature|top_p/i.test(detail)) {
         withTemperature = false;
+        continue;
+      }
+      if (withTemplateKwargs && res.status === 400 && /chat_template_kwargs|enable_thinking/i.test(detail)) {
+        withTemplateKwargs = false;
         continue;
       }
       throw new Error(`Model request failed (${res.status}${res.status === 402 ? ', payment required: check the provider account has credit' : ''}): ${detail}`);
