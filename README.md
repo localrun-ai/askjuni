@@ -1,5 +1,7 @@
 # AskJuni
 
+[![CI](https://github.com/localrun-ai/askjuni/actions/workflows/ci.yml/badge.svg)](https://github.com/localrun-ai/askjuni/actions/workflows/ci.yml)
+
 AskJuni is an open source browser extension and backend that helps people understand the fine print before they agree. Click **Explain this** on a consent prompt and read a short, cited explanation in your own language. You still decide using the site's own controls.
 
 Status: early prototype. `backend/` explains a notice and its policies with verified quotes, `extension/` is the browser extension. See `docs/ARCHITECTURE.md` and `docs/TESTING.md`.

@@ -12,9 +12,12 @@ Thank you for helping. A few plain rules keep the project honest and easy to tru
 ## Before you send a change
 
 ```
-cd backend && npm install && npm test
-cd ../extension && npm install && npm test
+cd backend && npm install && npm run typecheck && npm test
+cd ../extension && npm install && npm run typecheck && npm test && npm run build
+cd ../web && npm install && npm run typecheck && npm run build
 ```
+
+The storage tests need a Postgres database named `askjuni_test` (or set `ASKJUNI_TEST_DATABASE_URL`). Without one they are skipped on your machine. CI runs all of these on every pull request with a real database, where a missing database counts as a failure.
 
 If you change how explanations are made, add a case to `docs/TESTING.md` with the real site you tried and what went wrong or right. Fixes tied to real pages are easier to review than general ones.
 

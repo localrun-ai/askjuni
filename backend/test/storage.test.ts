@@ -8,7 +8,8 @@ import { ExplainService } from '../src/core/explain.ts';
 import { migrate } from '../src/db/migrate.ts';
 import type { PolicyFetcher } from '../src/core/ports.ts';
 
-// Integration tests need a local Postgres database named askjuni_test. They skip when it is not reachable.
+// Integration tests need a local Postgres database named askjuni_test. They skip when it is not reachable,
+// unless ASKJUNI_REQUIRE_TEST_DB is set (as in CI), where a missing database is a failure.
 const pool = new pg.Pool({ connectionString: process.env.ASKJUNI_TEST_DATABASE_URL ?? 'postgres:///askjuni_test', max: 2 });
 let up = false;
 before(async () => {
@@ -17,7 +18,8 @@ before(async () => {
     await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
     await migrate(pool);
     up = true;
-  } catch {
+  } catch (err) {
+    if (process.env.ASKJUNI_REQUIRE_TEST_DB) throw err;
     up = false;
   }
 });
