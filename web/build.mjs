@@ -16,6 +16,7 @@ for (const lang of LANGUAGES) {
 mkdirSync('dist', { recursive: true });
 await build({ entryPoints: { app: 'src/app.ts' }, bundle: true, format: 'iife', target: 'es2022', outdir: 'dist', logLevel: 'info', minify: true });
 cpSync('src/site.css', 'dist/site.css');
+cpSync('src/fonts', 'dist/fonts', { recursive: true }); // self-hosted, so no visitor request goes to a font service
 
 const escape = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const template = readFileSync('src/index.html', 'utf8');

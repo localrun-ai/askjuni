@@ -7,6 +7,7 @@ Thank you for helping. A few plain rules keep the project honest and easy to tru
 - **Never say a site is safe.** A result may say what the pages say, what is unclear, and what is left out. It may not reassure or advise accepting or declining.
 - **Every claim needs a quote** that appears in the page it names. Quotes that cannot be found are dropped, never shown.
 - **Write for a 12 year old.** Short sentences, everyday words. The words people see live in `extension/src/copy.ts`.
+- **A score shows its working.** Points come from fixed rules in `backend/src/core/score.ts`, never from the model's opinion, and the rules are shown under every score. Change the rules there, in the wording in `extension/src/copy.ts` (all eight languages), and bump the rules version together.
 - **Collect as little as possible.** The extension sends only the notice text, the button names and the policy links. Never form values, account details or the rest of the page.
 
 ## Before you send a change

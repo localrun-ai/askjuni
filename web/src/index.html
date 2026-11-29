@@ -6,11 +6,20 @@
   <title>{{title}}</title>
   <meta name="description" content="{{description}}">
   {{alternates}}
+  <link rel="preload" href="{{base}}fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{base}}site.css">
+  <script>try { var s = localStorage.getItem('askjuni-text-size'); if (s) document.documentElement.style.setProperty('--aj-scale', s); } catch (e) {}</script>
 </head>
 <body>
   <main>
-    <p class="brand">AskJuni</p>
+    <header class="top">
+      <p class="brand">AskJuni</p>
+      <div class="size" role="group" aria-label="{{textSize}}">
+        <span aria-hidden="true">{{textSize}}</span>
+        <button type="button" data-scale="1" aria-label="{{textNormal}}" aria-pressed="true">A</button>
+        <button type="button" data-scale="1.2" aria-label="{{textLarger}}" aria-pressed="false">A</button>
+      </div>
+    </header>
     <h1>{{heading}}</h1>
     <p class="lead">{{lead}}</p>
 

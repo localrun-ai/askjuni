@@ -17,6 +17,7 @@ import {
   type SourceDocument,
 } from './types.ts';
 import { LANGUAGE_NAME, resolveLanguage } from './languages.ts';
+import { scoreFindings, type ScoreInput } from './score.ts';
 import { soundsReassuring, wordsFor } from './wording.ts';
 
 const MAX_LINKS = 5;
@@ -218,12 +219,14 @@ function assemble(raw: unknown, req: ExplainRequest, docs: SourceDocument[], unr
   }
 
   const findings: Finding[] = [];
+  const scoreInputs: ScoreInput[] = [];
   for (const q of QUESTIONS) {
     const f = rawFindings.find((x) => x && typeof x === 'object' && resolveQuestion((x as Record<string, unknown>).question) === q) as
       | Record<string, unknown>
       | undefined;
     if (!f) {
       findings.push({ question: q, status: 'not-addressed', answer: excerpted.size > 0 ? w.notFoundInParts : '', citations: [] });
+      scoreInputs.push({ question: q, status: 'not-addressed', verifiedQuotes: 0, facts: undefined, answered: false });
       open.push(excerpted.size > 0 ? w.notFoundInPartsAbout(w.question[q]) : w.theyDoNotSay(w.question[q]));
       continue;
     }
@@ -243,7 +246,10 @@ function assemble(raw: unknown, req: ExplainRequest, docs: SourceDocument[], unr
       open.push(w.notFoundInPartsAbout(w.question[q]));
     }
     findings.push({ question: q, status, answer, citations: cites });
+    scoreInputs.push({ question: q, status, verifiedQuotes: cites.length, facts: f.facts, answered: true });
   }
+  // Only a scope that read policies can be scored; "read in full" means no document was cut to excerpts.
+  const score = docs.length > 1 ? scoreFindings(scoreInputs, excerpted.size === 0) : undefined;
 
   const gaps = findings.some((f) => f.status !== 'stated') || open.length > 0;
   let summary = typeof obj.summary === 'string' ? obj.summary.trim() : '';
@@ -261,6 +267,7 @@ function assemble(raw: unknown, req: ExplainRequest, docs: SourceDocument[], unr
     unreadLinks: unread,
     scope: docs.length > 1 ? 'notice-and-policies' : 'notice-only',
     language: req.language,
+    ...(score ? { score } : {}),
   };
 }
 

@@ -1,6 +1,7 @@
 import { candidateFromPaste, findNotices, type Candidate } from './detect.ts';
 import { Overlay } from './overlay.ts';
 import { resolveLanguage } from '../../backend/src/core/languages.ts';
+import { installFont } from './font.ts';
 import type { ExplainEvent } from '../../backend/src/core/types.ts';
 
 // The toolbar click injects this file every time. The guard keeps one listener, one overlay and one request
@@ -37,6 +38,7 @@ function install() {
   }
 
   function start() {
+    installFont();
     close(); // a second click starts over in the same place, it never adds another window
     overlay = new Overlay({ onPick: run, onPaste: (t) => run(candidateFromPaste(t, location.href)), onClose: close }, { language });
     const found = findNotices(document);

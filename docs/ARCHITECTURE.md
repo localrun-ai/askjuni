@@ -38,6 +38,13 @@ extension / CLI / REST / MCP / A2A / WebSocket      transports (src/transports)
 - Pages that were read are reused for 6 hours (`ASKJUNI_PAGE_TTL_SECONDS`, 0 turns it off), in Redis when it is set up, otherwise in memory. A repeat check then answers from the saved report in under a tenth of a second. A policy that changes within that window is noticed on the first read after it.
 - Almost all of the time of a first check is the model, not reading the pages. Local models answer without a "thinking" phase (`ASKJUNI_LLM_THINKING=on` keeps it), which roughly halves the time with Qwen3 8B and gave answers that were as good or better in our checks.
 
+## Score (rules v0.1, draft)
+
+- Each of the five questions gets 0, 1 or 2 points, added up to a score out of 10 (`src/core/score.ts`). The model only reports facts per question (for example whether purposes are named, whether data is used for ads and whether you can turn that off), each finding backed by a checked quote. Fixed rules in code turn facts into points, so every site is marked the same way.
+- No checked quote, no points. "They do not say" scores 0 only when the documents were read in full; when only parts were read it is "not checked". Fewer than three checked questions give no number. Using or sharing for ads with no way to say no caps the score at 4, and the cap is shown only when it lowered the score.
+- The score describes what the pages say. It never says a site is safe and never advises accepting, rejecting or sharing. The exact rules are shown under every score, in every language.
+- The small local model does not always give the same facts on repeat runs; repeatability needs measuring before the score is trusted.
+
 ## Languages
 
 - Eight languages: English, Simplified Chinese, Spanish, German, French, Japanese, Hindi and Portuguese (`src/core/languages.ts`). Anything else is answered in English.

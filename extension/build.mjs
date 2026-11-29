@@ -6,7 +6,7 @@ import { COPIES } from './src/copy.ts';
 const testHost = process.argv.includes('--test-host') ? process.argv[process.argv.indexOf('--test-host') + 1] : undefined;
 const out = testHost ? 'dist-test' : 'dist';
 mkdirSync(out, { recursive: true });
-await build({ entryPoints: { background: 'src/background.ts', content: 'src/content.ts' }, bundle: true, format: 'iife', target: 'chrome120', outdir: out, logLevel: 'info' });
+await build({ entryPoints: { background: 'src/background.ts', content: 'src/content.ts' }, bundle: true, format: 'iife', target: 'chrome120', outdir: out, logLevel: 'info', loader: { '.woff2': 'dataurl' } });
 writeFileSync(
   `${out}/manifest.json`,
   JSON.stringify(
@@ -38,6 +38,6 @@ for (const [lang, folders] of Object.entries(CHROME_LOCALES)) {
 }
 
 if (process.argv.includes('--preview')) {
-  await build({ entryPoints: { preview: 'preview/preview.ts' }, bundle: true, format: 'iife', outdir: 'dist-preview', logLevel: 'info' });
+  await build({ entryPoints: { preview: 'preview/preview.ts' }, bundle: true, format: 'iife', outdir: 'dist-preview', logLevel: 'info', loader: { '.woff2': 'dataurl' } });
   cpSync('preview/index.html', 'dist-preview/index.html');
 }

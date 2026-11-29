@@ -5,11 +5,16 @@ import { LANGUAGES } from '../../backend/src/core/languages.ts';
 import { soundsReassuring } from '../../backend/src/core/wording.ts';
 import { COPIES, copyFor } from '../src/copy.ts';
 
+/** Every piece of text in a language, with functions called on sample numbers and nested lists flattened. */
 const texts = (lang: (typeof LANGUAGES)[number]) => {
-  const c = COPIES[lang];
-  return Object.entries(c).flatMap(([key, v]) =>
-    typeof v === 'function' ? [[key, (v as (a: number, b: number) => string)(1, 1)], [key, (v as (a: number, b: number) => string)(3, 2)]] : typeof v === 'object' ? Object.entries(v) : [[key, v]],
-  ) as [string, string][];
+  const out: [string, string][] = [];
+  const walk = (key: string, v: unknown) => {
+    if (typeof v === 'string') out.push([key, v]);
+    else if (typeof v === 'function') for (const args of [[1, 1], [3, 2]]) out.push([key, (v as (a: number, b: number) => string)(args[0], args[1])]);
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(`${key}.${k}`, x);
+  };
+  walk(lang, COPIES[lang]);
+  return out;
 };
 
 test('every language has every piece of overlay text, and none of it reassures', () => {
@@ -17,6 +22,10 @@ test('every language has every piece of overlay text, and none of it reassures',
   for (const lang of LANGUAGES) {
     assert.deepEqual(Object.keys(COPIES[lang]).sort(), keys, `${lang} keys`);
     assert.deepEqual(Object.keys(COPIES[lang].questions).sort(), Object.keys(COPIES.en.questions).sort(), `${lang} questions`);
+    assert.deepEqual(Object.keys(COPIES[lang].rules).sort(), Object.keys(COPIES.en.rules).sort(), `${lang} rules`);
+    for (const t of [COPIES[lang].outOf, COPIES[lang].howWeGot, COPIES[lang].checkedOf, COPIES[lang].partial]) assert.match(t, /\{n\}/, `${lang}: ${t}`);
+    assert.match(COPIES[lang].pointsAria, /\{word\}.*\{n\}|\{n\}.*\{word\}/, `${lang} pointsAria`);
+    assert.match(COPIES[lang].rulesTag, /\{v\}/, `${lang} rulesTag`);
     for (const [key, text] of texts(lang)) {
       assert.ok(text.trim().length > 0, `${lang}.${key} is empty`);
       assert.ok(!soundsReassuring(text, lang), `${lang}.${key} reassures: ${text}`);

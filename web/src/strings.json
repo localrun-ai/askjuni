@@ -20,7 +20,10 @@
     "busy": "AskJuni is busy. Please try again in a minute.",
     "failed": "Something went wrong. Please try again.",
     "unreachable": "I could not reach AskJuni. Please try again.",
-    "sentSite": "Only the website address you pasted."
+    "sentSite": "Only the website address you pasted.",
+    "textSize": "Text size",
+    "textNormal": "Normal text",
+    "textLarger": "Larger text"
   },
   "zh": {
     "title": "AskJuni：网站会怎样处理你的信息？",
@@ -43,7 +46,10 @@
     "busy": "AskJuni 现在很忙。请过一分钟再试。",
     "failed": "出了点问题。请再试一次。",
     "unreachable": "我连不上 AskJuni。请再试一次。",
-    "sentSite": "只有你粘贴的网址。"
+    "sentSite": "只有你粘贴的网址。",
+    "textSize": "文字大小",
+    "textNormal": "正常文字",
+    "textLarger": "大号文字"
   },
   "es": {
     "title": "AskJuni: ¿qué hace un sitio web con tu información?",
@@ -66,7 +72,10 @@
     "busy": "AskJuni está ocupado. Inténtalo de nuevo en un minuto.",
     "failed": "Algo salió mal. Inténtalo de nuevo.",
     "unreachable": "No pude conectar con AskJuni. Inténtalo de nuevo.",
-    "sentSite": "Solo la dirección que pegaste."
+    "sentSite": "Solo la dirección que pegaste.",
+    "textSize": "Tamaño del texto",
+    "textNormal": "Texto normal",
+    "textLarger": "Texto más grande"
   },
   "de": {
     "title": "AskJuni: Was macht eine Website mit deinen Daten?",
@@ -89,7 +98,10 @@
     "busy": "AskJuni ist gerade beschäftigt. Bitte versuch es in einer Minute noch einmal.",
     "failed": "Etwas ist schiefgelaufen. Bitte versuch es noch einmal.",
     "unreachable": "Ich konnte AskJuni nicht erreichen. Bitte versuch es noch einmal.",
-    "sentSite": "Nur die Website-Adresse, die du eingefügt hast."
+    "sentSite": "Nur die Website-Adresse, die du eingefügt hast.",
+    "textSize": "Textgröße",
+    "textNormal": "Normale Schrift",
+    "textLarger": "Größere Schrift"
   },
   "fr": {
     "title": "AskJuni : que fait un site web de vos informations ?",
@@ -112,7 +124,10 @@
     "busy": "AskJuni est occupé. Réessayez dans une minute.",
     "failed": "Un problème est survenu. Réessayez.",
     "unreachable": "Je n’ai pas pu joindre AskJuni. Réessayez.",
-    "sentSite": "Seulement l’adresse que vous avez collée."
+    "sentSite": "Seulement l’adresse que vous avez collée.",
+    "textSize": "Taille du texte",
+    "textNormal": "Texte normal",
+    "textLarger": "Texte plus grand"
   },
   "ja": {
     "title": "AskJuni：ウェブサイトはあなたの情報をどう扱う？",
@@ -135,7 +150,10 @@
     "busy": "AskJuniは混み合っています。1分ほどしてからもう一度試してください。",
     "failed": "問題が起きました。もう一度試してください。",
     "unreachable": "AskJuniにつながりませんでした。もう一度試してください。",
-    "sentSite": "貼り付けたアドレスだけです。"
+    "sentSite": "貼り付けたアドレスだけです。",
+    "textSize": "文字の大きさ",
+    "textNormal": "標準の文字",
+    "textLarger": "大きい文字"
   },
   "hi": {
     "title": "AskJuni: कोई वेबसाइट आपकी जानकारी का क्या करती है?",
@@ -158,7 +176,10 @@
     "busy": "AskJuni अभी व्यस्त है। कृपया एक मिनट बाद फिर कोशिश करें।",
     "failed": "कुछ गड़बड़ हो गई। कृपया फिर कोशिश करें।",
     "unreachable": "मैं AskJuni तक नहीं पहुँच पाया। कृपया फिर कोशिश करें।",
-    "sentSite": "सिर्फ़ वह पता जो आपने पेस्ट किया।"
+    "sentSite": "सिर्फ़ वह पता जो आपने पेस्ट किया।",
+    "textSize": "अक्षर का आकार",
+    "textNormal": "सामान्य अक्षर",
+    "textLarger": "बड़े अक्षर"
   },
   "pt": {
     "title": "AskJuni: o que um site faz com as suas informações?",
@@ -181,6 +202,9 @@
     "busy": "O AskJuni está ocupado. Tente de novo em um minuto.",
     "failed": "Algo deu errado. Tente de novo.",
     "unreachable": "Não consegui falar com o AskJuni. Tente de novo.",
-    "sentSite": "Só o endereço que você colou."
+    "sentSite": "Só o endereço que você colou.",
+    "textSize": "Tamanho do texto",
+    "textNormal": "Texto normal",
+    "textLarger": "Texto maior"
   }
 }

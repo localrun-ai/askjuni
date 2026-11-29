@@ -1,8 +1,9 @@
 import { selectPassages } from './passages.ts';
+import { FACT_GUIDE } from './score.ts';
 import { QUESTIONS, type SourceDocument } from './types.ts';
 
 /** Bump when the prompt or output shape changes, so cached explanations are not reused across versions. */
-export const ANALYSIS_VERSION = '7';
+export const ANALYSIS_VERSION = '10';
 
 /** Total characters of document text per request. Small default suits local models; raise it for large-context models. */
 export const DEFAULT_PROMPT_CHARS = 12_000;
@@ -23,8 +24,9 @@ Rules:
 - Each "answer" is one or two short sentences (under 30 words) that start with the fact, for example "They keep your selfie for 30 days."
 - Keep names of real companies, numbers, and time periods exactly as the documents give them.
 Reply with one JSON object only, shaped as:
-{"summary": string, "findings": [{"question": string, "status": string, "answer": string, "citations": [{"documentId": string, "quote": string}]}], "openQuestions": [string]}
-In "findings" give exactly one entry for each of these five keys, and write the key itself in "question", never a sentence: "collected", "use", "shared", "retention", "choices". "status" is exactly one of "stated", "unclear", "not-addressed".`;
+{"summary": string, "findings": [{"question": string, "status": string, "answer": string, "citations": [{"documentId": string, "quote": string}], "facts": object}], "openQuestions": [string]}
+In "findings" give exactly one entry for each of these five keys, and write the key itself in "question", never a sentence: "collected", "use", "shared", "retention", "choices". "status" is exactly one of "stated", "unclear", "not-addressed".
+${FACT_GUIDE}`;
 
 export function buildUserPrompt(
   language: string,

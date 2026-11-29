@@ -17,6 +17,22 @@ const API = location.protocol === 'file:' ? 'http://127.0.0.1:4322' : '';
 let overlay: Overlay | undefined;
 let abort: AbortController | undefined;
 
+// Text size: one scale for the page and the result (the overlay reads --aj-scale too). Remembered on this device only.
+const sizeButtons = [...document.querySelectorAll<HTMLButtonElement>('.size button')];
+function setScale(scale: string, remember: boolean) {
+  document.documentElement.style.setProperty('--aj-scale', scale);
+  for (const b of sizeButtons) b.setAttribute('aria-pressed', String(b.dataset.scale === scale));
+  if (remember) {
+    try {
+      localStorage.setItem('askjuni-text-size', scale);
+    } catch {
+      /* private mode: the choice lasts for this page only */
+    }
+  }
+}
+setScale(getComputedStyle(document.documentElement).getPropertyValue('--aj-scale').trim() || '1', false);
+for (const b of sizeButtons) b.addEventListener('click', () => setScale(b.dataset.scale ?? '1', true));
+
 function say(message: string) {
   problem.textContent = message;
   problem.hidden = !message;

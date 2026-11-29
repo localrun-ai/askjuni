@@ -1,3 +1,4 @@
+import type { Score } from './score.ts';
 // Domain types. Nothing here knows about HTTP, MCP, WebSocket, a browser, or a model vendor.
 
 export const QUESTIONS = ['collected', 'use', 'shared', 'retention', 'choices'] as const;
@@ -56,6 +57,8 @@ export interface Explanation {
   unreadLinks: { url: string; reason: string }[];
   scope: Scope;
   language: string;
+  /** Points per question and a score out of 10 (score rules v0.1). Absent on the quick first result. */
+  score?: Score;
 }
 
 /** Progress events. Every transport can map these: a one-shot reply uses the last one, a stream forwards all. */
