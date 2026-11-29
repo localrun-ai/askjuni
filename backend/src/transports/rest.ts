@@ -9,6 +9,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { ExplainError, type ExplainService } from '../core/explain.ts';
+import { languageFromAcceptHeader } from '../core/languages.ts';
 import { requestFromUrl } from '../core/site.ts';
 import type { ExplainRequest } from '../core/types.ts';
 
@@ -116,7 +117,10 @@ export function createRestServer(service: ExplainService, opts: RestOptions = {}
 
 function serveStatic(req: IncomingMessage, res: ServerResponse, dir: string) {
   const urlPath = decodeURIComponent((req.url ?? '/').split('?')[0]);
-  let file = normalize(join(dir, urlPath === '/' ? 'index.html' : urlPath));
+  // The home page comes in the visitor's language straight away, with no redirect. /en/, /es/, ... always give one language.
+  const lang = urlPath === '/' ? languageFromAcceptHeader(req.headers['accept-language']) : undefined;
+  const page = lang && lang !== 'en' && existsSync(join(dir, lang, 'index.html')) ? `${lang}/index.html` : 'index.html';
+  let file = normalize(join(dir, urlPath === '/' ? page : urlPath));
   if (!file.startsWith(normalize(dir))) {
     res.writeHead(403);
     return void res.end();
@@ -126,7 +130,7 @@ function serveStatic(req: IncomingMessage, res: ServerResponse, dir: string) {
     res.writeHead(404, { 'content-type': 'text/plain' });
     return void res.end('Not found');
   }
-  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
+  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache', ...(lang ? { vary: 'accept-language' } : {}) });
   res.end(readFileSync(file));
 }
 

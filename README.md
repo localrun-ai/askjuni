@@ -6,6 +6,8 @@ AskJuni is an open source browser extension and backend that helps people unders
 
 Status: early prototype. `backend/` explains a notice and its policies with verified quotes, `extension/` is the browser extension. See `docs/ARCHITECTURE.md` and `docs/TESTING.md`.
 
+It speaks English, Chinese, Spanish, German, French, Japanese, Hindi and Portuguese (see `docs/TRANSLATING.md`).
+
 AskJuni never says a notice is safe. It reports what it read, what the documents say, and which questions they leave open.
 
 ## Contributing and security

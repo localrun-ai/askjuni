@@ -38,6 +38,12 @@ extension / CLI / REST / MCP / A2A / WebSocket      transports (src/transports)
 - Pages that were read are reused for 6 hours (`ASKJUNI_PAGE_TTL_SECONDS`, 0 turns it off), in Redis when it is set up, otherwise in memory. A repeat check then answers from the saved report in under a tenth of a second. A policy that changes within that window is noticed on the first read after it.
 - Almost all of the time of a first check is the model, not reading the pages. Local models answer without a "thinking" phase (`ASKJUNI_LLM_THINKING=on` keeps it), which roughly halves the time with Qwen3 8B and gave answers that were as good or better in our checks.
 
+## Languages
+
+- Eight languages: English, Simplified Chinese, Spanish, German, French, Japanese, Hindi and Portuguese (`src/core/languages.ts`). Anything else is answered in English.
+- The fixed sentences and the list of reassuring words exist per language (`src/core/wording.ts`). The model is told the language at the start and again after the documents, and quotes stay in the document's own language so they can still be checked.
+- The language is part of the report key, so each language is cached on its own. See `docs/TRANSLATING.md`.
+
 ## Storage
 
 - **Postgres** (`migrations/`, run with `npm run migrate` in `backend/`) holds public policy text once per distinct content (deduplicated by hash), a timeline of every observation of each policy URL, and the finished reports as JSONB. UTF8 end to end.

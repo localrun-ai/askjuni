@@ -82,3 +82,31 @@ test('too many analyses at once get a busy answer', async () => {
     s.close();
   }
 });
+
+test('the home page comes in the visitor\'s language, and each language has its own address', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(join(tmpdir(), 'askjuni-web-'));
+  writeFileSync(join(dir, 'index.html'), 'english home');
+  for (const l of ['en', 'es']) {
+    mkdirSync(join(dir, l));
+    writeFileSync(join(dir, l, 'index.html'), `${l} home`);
+  }
+  const s = createRestServer(service, { staticDir: dir });
+  await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
+  try {
+    const es = await fetch(`${base}/`, { headers: { 'accept-language': 'es-MX,es;q=0.9,en;q=0.8' } });
+    assert.equal(await es.text(), 'es home');
+    assert.equal(es.headers.get('vary'), 'accept-language');
+    // A supported language without a built page, or an unsupported one, gets English.
+    assert.equal(await (await fetch(`${base}/`, { headers: { 'accept-language': 'de' } })).text(), 'english home');
+    assert.equal(await (await fetch(`${base}/`, { headers: { 'accept-language': 'ko' } })).text(), 'english home');
+    // Picking a language in the switcher always wins over the browser setting.
+    assert.equal(await (await fetch(`${base}/en/`, { headers: { 'accept-language': 'es' } })).text(), 'en home');
+    assert.equal(await (await fetch(`${base}/es/`)).text(), 'es home');
+  } finally {
+    s.close();
+  }
+});

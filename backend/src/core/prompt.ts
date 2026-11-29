@@ -2,7 +2,7 @@ import { selectPassages } from './passages.ts';
 import { QUESTIONS, type SourceDocument } from './types.ts';
 
 /** Bump when the prompt or output shape changes, so cached explanations are not reused across versions. */
-export const ANALYSIS_VERSION = '5';
+export const ANALYSIS_VERSION = '7';
 
 /** Total characters of document text per request. Small default suits local models; raise it for large-context models. */
 export const DEFAULT_PROMPT_CHARS = 12_000;
@@ -16,7 +16,8 @@ Rules:
 - Separate what a company says it may do from what it does. Say "the notice says", not "the company does".
 - Never say a notice is safe, fine or harmless, and never advise accepting or declining.
 - List in "openQuestions" every important thing the documents leave unanswered.
-- Write for a 12 year old. Use the requested language. Short sentences of at most 15 words. Everyday words only.
+- Write for a 12 year old. Write "summary", every "answer" and every open question in the requested language. Short sentences of at most 15 words. Everyday words only.
+- Quotes stay exactly as the document wrote them, in the document's own language. Never translate a quote.
 - Do not use legal or technical words such as "process", "controller", "legitimate interest", "third party", "retain" or "disclose". Say what actually happens: "they keep it", "they share it with other companies".
 - "summary" is two sentences at most (under 40 words) and says the main thing a person should know.
 - Each "answer" is one or two short sentences (under 30 words) that start with the fact, for example "They keep your selfie for 30 days."
@@ -46,5 +47,8 @@ export function buildUserPrompt(
   const context = siteOnly
     ? 'There is no consent prompt in this request. Only the site\'s own pages are given. Do not mention a missing notice or missing buttons, and do not list them as open questions.'
     : `Choices the page offers: ${JSON.stringify(choices)}`;
-  return { prompt: `Language for the reply: ${language}\n${context}\n\n${parts.join('\n\n')}`, excerpted };
+  // The language is said again after the documents: small models follow the last instruction they read, and the
+  // documents are usually in English.
+  const closing = `Write "summary", every "answer" and every open question in ${language}. Copy quotes exactly as written, without translating them.`;
+  return { prompt: `Language for the reply: ${language}\n${context}\n\n${parts.join('\n\n')}\n\n${closing}`, excerpted };
 }

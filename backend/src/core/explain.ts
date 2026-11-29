@@ -16,7 +16,8 @@ import {
   type FindingStatus,
   type SourceDocument,
 } from './types.ts';
-import { BANNED_REASSURANCE, CLEAN_RESULT, EXCERPT_NOTE, QUESTION_PLAIN, scopeLabel } from './wording.ts';
+import { LANGUAGE_NAME, resolveLanguage } from './languages.ts';
+import { soundsReassuring, wordsFor } from './wording.ts';
 
 const MAX_LINKS = 5;
 const MAX_NOTICE_CHARS = 8_000;
@@ -75,6 +76,8 @@ export class ExplainService {
       yield { type: 'failed', code: 'invalid-request', message: invalid };
       return;
     }
+    // One of the supported languages, so the fixed sentences, the model's words and the cache key all agree.
+    req = { ...req, language: resolveLanguage(req.language) };
     yield { type: 'started' };
 
     const now = (this.deps.clock?.now() ?? new Date()).toISOString();
@@ -151,7 +154,7 @@ export class ExplainService {
     let raw: unknown;
     let excerpted = new Set<string>();
     try {
-      const built = buildUserPrompt(req.language, req.notice.choices, docs, this.deps.promptChars, req.notice.kind === 'site');
+      const built = buildUserPrompt(LANGUAGE_NAME[resolveLanguage(req.language)], req.notice.choices, docs, this.deps.promptChars, req.notice.kind === 'site');
       excerpted = built.excerpted;
       raw = await this.deps.llm.completeJson({ system: SYSTEM_PROMPT, user: built.prompt, signal });
     } catch (e) {
@@ -190,8 +193,9 @@ function validate(req: ExplainRequest): string | undefined {
 
 /** Immediate, model-free result: the visible choices, labelled as coming from the notice only. */
 function provisional(req: ExplainRequest, docs: SourceDocument[], unread: Explanation['unreadLinks']): Explanation {
+  const w = wordsFor(req.language);
   return {
-    summary: `${scopeLabel('notice-only')}. The page offers: ${req.notice.choices.join('; ') || 'no labelled choices'}.`,
+    summary: `${w.scope['notice-only']}${w.stop}${w.pageOffers(req.notice.choices)}`,
     findings: [],
     openQuestions: [],
     sources: docs.map(({ id, url, kind }) => ({ id, url, kind })),
@@ -202,6 +206,7 @@ function provisional(req: ExplainRequest, docs: SourceDocument[], unread: Explan
 }
 
 function assemble(raw: unknown, req: ExplainRequest, docs: SourceDocument[], unread: Explanation['unreadLinks'], discovered: Set<string> = new Set(), excerpted: Set<string> = new Set()): Explanation {
+  const w = wordsFor(req.language);
   const byId = new Map(docs.map((d) => [d.id, d]));
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const rawFindings = Array.isArray(obj.findings) ? obj.findings : [];
@@ -218,8 +223,8 @@ function assemble(raw: unknown, req: ExplainRequest, docs: SourceDocument[], unr
       | Record<string, unknown>
       | undefined;
     if (!f) {
-      findings.push({ question: q, status: 'not-addressed', answer: excerpted.size > 0 ? 'We did not find this in the parts we read.' : '', citations: [] });
-      open.push(excerpted.size > 0 ? `We did not find this in the parts we read: ${QUESTION_PLAIN[q]}.` : `They do not say: ${QUESTION_PLAIN[q]}.`);
+      findings.push({ question: q, status: 'not-addressed', answer: excerpted.size > 0 ? w.notFoundInParts : '', citations: [] });
+      open.push(excerpted.size > 0 ? w.notFoundInPartsAbout(w.question[q]) : w.theyDoNotSay(w.question[q]));
       continue;
     }
     const wanted = String(f.status).trim().toLowerCase() as FindingStatus;
@@ -229,23 +234,24 @@ function assemble(raw: unknown, req: ExplainRequest, docs: SourceDocument[], unr
       .filter((c) => citationHolds(c, byId));
     if (status === 'stated' && cites.length === 0) {
       status = 'unclear';
-      open.push(`We could not check this against their words: ${QUESTION_PLAIN[q]}.`);
+      open.push(w.couldNotCheck(w.question[q]));
     }
     let answer = typeof f.answer === 'string' ? f.answer : '';
     if (status === 'not-addressed' && excerpted.size > 0) {
       // The model saw excerpts of long documents, so "absent" can only mean "not found in what it was shown".
-      answer = `We did not find this in the parts we read. ${answer}`.trim();
-      open.push(`We did not find this in the parts we read: ${QUESTION_PLAIN[q]}.`);
+      answer = `${w.notFoundInParts} ${answer}`.trim();
+      open.push(w.notFoundInPartsAbout(w.question[q]));
     }
     findings.push({ question: q, status, answer, citations: cites });
   }
 
   const gaps = findings.some((f) => f.status !== 'stated') || open.length > 0;
   let summary = typeof obj.summary === 'string' ? obj.summary.trim() : '';
-  if (!summary || BANNED_REASSURANCE.test(summary)) {
-    summary = `${scopeLabel(docs.length > 1 ? 'notice-and-policies' : 'notice-only')}. Read the findings and the open questions below.`;
+  if (!summary || soundsReassuring(summary, req.language)) {
+    summary = `${w.scope[docs.length > 1 ? 'notice-and-policies' : 'notice-only']}${w.stop}${w.readBelow}`;
   }
-  if (!gaps) summary = `${summary} ${CLEAN_RESULT}${excerpted.size > 0 ? ` ${EXCERPT_NOTE}` : ''}`;
+  const join = w.stop.trim() === w.stop ? '' : ' '; // no space between sentences in Chinese and Japanese
+  if (!gaps) summary = `${summary}${join}${w.cleanResult}${excerpted.size > 0 ? `${join}${w.excerptNote}` : ''}`;
 
   return {
     summary,

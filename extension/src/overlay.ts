@@ -1,5 +1,5 @@
 import type { Candidate } from './detect.ts';
-import { COPY, QUESTION_TITLE } from './copy.ts';
+import { copyFor, type Copy } from './copy.ts';
 import type { ExplainEvent, Explanation, Finding } from '../../backend/src/core/types.ts';
 
 // The overlay lives in a shadow root so the page's CSS cannot restyle it and ours cannot leak out.
@@ -104,6 +104,8 @@ export interface OverlayOptions {
   mount?: HTMLElement;
   /** Open shadow root, for tests and the design preview. The extension uses a closed one. */
   open?: boolean;
+  /** The visitor's language ("de", "pt-BR", ...). Unsupported languages get English. */
+  language?: string;
 }
 
 export class Overlay {
@@ -114,14 +116,16 @@ export class Overlay {
   private lastChoices: string[] = [];
   private lastCandidate?: Candidate;
   private sentText?: string;
+  private copy: Copy;
 
   constructor(
     private readonly handlers: OverlayHandlers,
     opts: OverlayOptions = {},
   ) {
+    this.copy = copyFor(opts.language ?? navigator.language);
     this.root = this.host.attachShadow({ mode: opts.open ? 'open' : 'closed' });
     this.root.append(h('style', {}, CSS));
-    this.card = h('section', { class: 'card', role: 'dialog', 'aria-label': COPY.name, 'aria-live': 'polite', tabindex: '-1' });
+    this.card = h('section', { class: 'card', role: 'dialog', 'aria-label': this.copy.name, 'aria-live': 'polite', tabindex: '-1' });
     this.root.append(this.card);
     this.card.addEventListener('keydown', (e) => {
       if ((e as KeyboardEvent).key === 'Escape') this.handlers.onClose();
@@ -143,26 +147,26 @@ export class Overlay {
   }
 
   private frame(...body: (Node | false | undefined)[]) {
-    const x = h('button', { class: 'x', 'aria-label': COPY.close, title: COPY.close, onclick: () => this.handlers.onClose() }, '×');
+    const x = h('button', { class: 'x', 'aria-label': this.copy.close, title: this.copy.close, onclick: () => this.handlers.onClose() }, '×');
     this.card.setAttribute('dir', this.dir);
-    this.card.replaceChildren(h('header', {}, h('span', { class: 'brand' }, COPY.name), x), h('div', { class: 'scroll' }, ...body));
+    this.card.replaceChildren(h('header', {}, h('span', { class: 'brand' }, this.copy.name), x), h('div', { class: 'scroll' }, ...body));
     this.card.focus({ preventScroll: true }); // keeps Escape working without drawing a ring on the close button
   }
 
   showPicker(cands: Candidate[]) {
     this.frame(
-      h('h2', {}, COPY.pickTitle),
+      h('h2', {}, this.copy.pickTitle),
       ...cands.map((c) => h('button', { class: 'pick', onclick: () => this.handlers.onPick(c) }, c.label.length > 110 ? `${c.label.slice(0, 110)}…` : c.label)),
     );
   }
 
   showPaste() {
-    const ta = h('textarea', { 'aria-label': COPY.pasteHelp }) as HTMLTextAreaElement;
+    const ta = h('textarea', { 'aria-label': this.copy.pasteHelp }) as HTMLTextAreaElement;
     this.frame(
-      h('h2', {}, COPY.pasteTitle),
-      h('p', { class: 'big' }, COPY.pasteHelp),
+      h('h2', {}, this.copy.pasteTitle),
+      h('p', { class: 'big' }, this.copy.pasteHelp),
       ta,
-      h('button', { class: 'go', onclick: () => ta.value.trim() && this.handlers.onPaste(ta.value) }, COPY.pasteButton),
+      h('button', { class: 'go', onclick: () => ta.value.trim() && this.handlers.onPaste(ta.value) }, this.copy.pasteButton),
     );
     ta.focus();
   }
@@ -170,7 +174,7 @@ export class Overlay {
   showSending(c: Candidate) {
     this.lastCandidate = c;
     this.lastChoices = c.choices;
-    this.showLoading(COPY.loadingBox, c.choices);
+    this.showLoading(this.copy.loadingBox, c.choices);
   }
 
   /** Loading state for a pasted address: no message text was captured, so there is no choice list. */
@@ -178,54 +182,57 @@ export class Overlay {
     this.lastCandidate = undefined;
     this.lastChoices = [];
     this.sentText = sentNote;
-    this.showLoading(COPY.loadingPages, []);
+    this.showLoading(this.copy.loadingPages, []);
   }
 
   private showLoading(step: string, choices: string[]) {
     const c = this.lastCandidate;
     this.frame(
-      h('h2', {}, COPY.loadingTitle),
+      h('h2', {}, this.copy.loadingTitle),
       h('div', { class: 'spin', role: 'status', 'aria-label': step }),
       h('p', { class: 'big' }, step),
-      choices.length > 0 && h('div', {}, h('b', {}, COPY.yourOptions), h('div', { class: 'options' }, ...choices.slice(0, 6).map((o) => h('span', { class: 'chip' }, o)))),
-      h('p', { class: 'meta' }, COPY.loadingSlow),
-      c ? this.sentNote(c.choices.length, c.policyLinks.length) : this.sentText ? h('details', {}, h('summary', {}, COPY.sentTitle), h('p', { class: 'meta' }, this.sentText)) : undefined,
+      choices.length > 0 && h('div', {}, h('b', {}, this.copy.yourOptions), h('div', { class: 'options' }, ...choices.slice(0, 6).map((o) => h('span', { class: 'chip' }, o)))),
+      h('p', { class: 'meta' }, this.copy.loadingSlow),
+      c ? this.sentNote(c.choices.length, c.policyLinks.length) : this.sentText ? h('details', {}, h('summary', {}, this.copy.sentTitle), h('p', { class: 'meta' }, this.sentText)) : undefined,
     );
   }
 
   private sentNote(choices: number, links: number) {
-    return h('details', {}, h('summary', {}, COPY.sentTitle), h('p', { class: 'meta' }, COPY.sent(choices, links)));
+    return h('details', {}, h('summary', {}, this.copy.sentTitle), h('p', { class: 'meta' }, this.copy.sent(choices, links)));
   }
 
   showError() {
-    this.frame(h('h2', {}, COPY.errorTitle), h('p', { class: 'big' }, COPY.errorBody));
+    this.frame(h('h2', {}, this.copy.errorTitle), h('p', { class: 'big' }, this.copy.errorBody));
   }
 
   /** Called for each event from the backend. */
-  update(ev: ExplainEvent, language: string) {
-    this.dir = RTL.has(language) ? 'rtl' : 'ltr';
-    if (ev.type === 'provisional') this.showLoading(COPY.loadingPages, this.lastChoices);
+  update(ev: ExplainEvent, language?: string) {
+    if (language) {
+      this.copy = copyFor(language);
+      this.dir = RTL.has(language.split('-')[0]) ? 'rtl' : 'ltr';
+    }
+    if (ev.type === 'provisional') this.showLoading(this.copy.loadingPages, this.lastChoices);
     else if (ev.type === 'completed') this.showExplanation(ev.explanation);
     else if (ev.type === 'failed') this.showError();
   }
 
   private row(f: Finding): HTMLElement {
     const status = f.status === 'stated' ? 'stated' : f.status === 'unclear' ? 'unclear' : 'missing';
-    const answer = f.status === 'not-addressed' ? COPY.theyDontSay : f.answer || COPY.notFound;
+    const answer = f.status === 'not-addressed' ? this.copy.theyDontSay : f.answer || this.copy.notFound;
     const quotes = f.citations.length
-      ? h('details', {}, h('summary', {}, COPY.whereItSays), ...f.citations.map((c) => h('blockquote', {}, `“${c.quote}”`)))
+      ? h('details', {}, h('summary', {}, this.copy.whereItSays), ...f.citations.map((c) => h('blockquote', {}, `“${c.quote}”`)))
       : undefined;
     return h(
       'section',
       { class: 'row', 'data-status': status },
       icon(f.question),
-      h('div', {}, h('h3', {}, QUESTION_TITLE[f.question] ?? f.question, status === 'unclear' && h('span', { class: 'pill' }, COPY.notClear)), h('p', { class: status === 'missing' ? 'missing' : '' }, answer), quotes),
+      h('div', {}, h('h3', {}, this.copy.questions[f.question as keyof Copy['questions']] ?? f.question, status === 'unclear' && h('span', { class: 'pill' }, this.copy.notClear)), h('p', { class: status === 'missing' ? 'missing' : '' }, answer), quotes),
     );
   }
 
   private showExplanation(x: Explanation) {
     const read = x.sources.filter((s) => s.kind === 'policy');
-    const readLine = read.length === 0 ? COPY.readOnlyMessage : COPY.readMessageAnd(read.length);
+    const readLine = read.length === 0 ? this.copy.readOnlyMessage : this.copy.readMessageAnd(read.length);
     const links = read.flatMap((s, i) => {
       let name = s.url;
       try {
@@ -237,19 +244,19 @@ export class Overlay {
       return i ? [', ', a] : [a];
     });
     this.frame(
-      h('div', { class: 'short' }, h('b', {}, COPY.inShort), h('p', {}, x.summary)),
+      h('div', { class: 'short' }, h('b', {}, this.copy.inShort), h('p', {}, x.summary)),
       ...x.findings.map((f) => this.row(f)),
-      x.openQuestions.length > 0 && h('div', { class: 'notsaid' }, h('b', {}, COPY.notSaid), h('ul', {}, ...x.openQuestions.map((q) => h('li', {}, q)))),
+      x.openQuestions.length > 0 && h('div', { class: 'notsaid' }, h('b', {}, this.copy.notSaid), h('ul', {}, ...x.openQuestions.map((q) => h('li', {}, q)))),
       h(
         'div',
         { class: 'meta' },
         readLine,
         links.length > 0 && h('span', {}, ' (', ...links, ')'),
-        x.sources.some((s) => s.excerpted) && h('div', {}, COPY.readLong),
-        x.unreadLinks.length > 0 && h('div', {}, `${COPY.couldNotRead} ${x.unreadLinks.map((u) => u.url).join(', ')}`),
-        this.lastCandidate ? this.sentNote(this.lastCandidate.choices.length, this.lastCandidate.policyLinks.length) : this.sentText ? h('details', {}, h('summary', {}, COPY.sentTitle), h('p', { class: 'meta' }, this.sentText)) : undefined,
+        x.sources.some((s) => s.excerpted) && h('div', {}, this.copy.readLong),
+        x.unreadLinks.length > 0 && h('div', {}, `${this.copy.couldNotRead} ${x.unreadLinks.map((u) => u.url).join(', ')}`),
+        this.lastCandidate ? this.sentNote(this.lastCandidate.choices.length, this.lastCandidate.policyLinks.length) : this.sentText ? h('details', {}, h('summary', {}, this.copy.sentTitle), h('p', { class: 'meta' }, this.sentText)) : undefined,
       ),
-      h('div', { class: 'foot' }, COPY.footer),
+      h('div', { class: 'foot' }, this.copy.footer),
     );
   }
 }

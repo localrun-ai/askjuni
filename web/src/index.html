@@ -1,39 +1,41 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{lang}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AskJuni: what does a website do with your information?</title>
-  <meta name="description" content="Paste a website address. AskJuni reads its privacy and cookie pages and explains them in plain words, with quotes you can check.">
-  <link rel="stylesheet" href="site.css">
+  <title>{{title}}</title>
+  <meta name="description" content="{{description}}">
+  {{alternates}}
+  <link rel="stylesheet" href="{{base}}site.css">
 </head>
 <body>
   <main>
     <p class="brand">AskJuni</p>
-    <h1>What does a website do with your information?</h1>
-    <p class="lead">Paste a website address. I will read its privacy and cookie pages and tell you, in plain words, what they say.</p>
+    <h1>{{heading}}</h1>
+    <p class="lead">{{lead}}</p>
 
     <form id="form" class="ask" novalidate>
-      <label for="url" class="visually-hidden">Website address</label>
+      <label for="url" class="visually-hidden">{{urlLabel}}</label>
       <input id="url" name="url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="example.com" required>
-      <button type="submit" id="go">Check this website</button>
+      <button type="submit" id="go">{{button}}</button>
     </form>
     <p id="problem" class="problem" role="alert" hidden></p>
 
     <div id="result" aria-live="polite"></div>
 
     <section class="how" aria-labelledby="how-title">
-      <h2 id="how-title">How it works</h2>
+      <h2 id="how-title">{{howTitle}}</h2>
       <ol>
-        <li>You paste an address. That address is all that is sent.</li>
-        <li>I find the site&rsquo;s privacy and cookie pages and read them.</li>
-        <li>You get short answers. Each one can show the exact words it came from.</li>
+        <li>{{how1}}</li>
+        <li>{{how2}}</li>
+        <li>{{how3}}</li>
       </ol>
-      <p>I only explain what the pages say. I never say a website is safe, and I am not legal advice.</p>
-      <p>I keep the public pages I read and my explanation for 90 days, so the same check is quick next time. I do not keep who asked.</p>
-      <p><a href="https://github.com/localrun-ai/askjuni">Open source</a> under the AGPL licence.</p>
+      <p>{{never}}</p>
+      <p>{{retention}}</p>
+      <p>{{openSource}}</p>
+      <nav class="langs" aria-label="{{languageLabel}}">{{languageNav}}</nav>
     </section>
   </main>
-  <script src="app.js"></script>
+  <script src="{{base}}app.js"></script>
 </body>
 </html>
